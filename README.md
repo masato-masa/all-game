@@ -18,6 +18,7 @@
 | リアルカードバトル | https://masato-masa.github.io/riale-cardbatlle/ | [riale-cardbatlle](https://github.com/masato-masa/riale-cardbatlle) |
 | ガゾデュエル | https://masato-masa.github.io/gazo-duel/ | [gazo-duel](https://github.com/masato-masa/gazo-duel) |
 | かげループ | https://masato-masa.github.io/kage-loop/ | [kage-loop](https://github.com/masato-masa/kage-loop) |
+| しずくバースト | https://masato-masa.github.io/drop-burst/ | [drop-burst](https://github.com/masato-masa/drop-burst) |
 | アルバム（ゲームではない） | https://masato-masa.github.io/7242/ | [7242](https://github.com/masato-masa/7242) |
 
 一覧は `index.html` 1枚だけの静的ページ。`kamimura/` には「名もなき神」本体を同梱している
