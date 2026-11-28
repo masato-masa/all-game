@@ -29,6 +29,7 @@
 | ジュースならべ | https://masato-masa.github.io/juice-sort/ | [juice-sort](https://github.com/masato-masa/juice-sort) |
 | ねこのひっこし | https://masato-masa.github.io/neko-hikkoshi/ | [neko-hikkoshi](https://github.com/masato-masa/neko-hikkoshi) |
 | なぞりんぼ | https://masato-masa.github.io/nazorinbo/ | [nazorinbo](https://github.com/masato-masa/nazorinbo) |
+| どうぶつナンプレ | https://masato-masa.github.io/doubutsu-nanpure/ | [doubutsu-nanpure](https://github.com/masato-masa/doubutsu-nanpure) |
 | アルバム（ゲームではない） | https://masato-masa.github.io/7242/ | [7242](https://github.com/masato-masa/7242) |
 
 一覧は `index.html` 1枚だけの静的ページ。`kamimura/` には「名もなき神」本体を同梱している
