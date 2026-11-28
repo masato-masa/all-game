@@ -27,6 +27,7 @@
 | はしわたし | https://masato-masa.github.io/hashiwatashi/ | [hashiwatashi](https://github.com/masato-masa/hashiwatashi) |
 | えがきロジック | https://masato-masa.github.io/egaki-logic/ | [egaki-logic](https://github.com/masato-masa/egaki-logic) |
 | ジュースならべ | https://masato-masa.github.io/juice-sort/ | [juice-sort](https://github.com/masato-masa/juice-sort) |
+| ねこのひっこし | https://masato-masa.github.io/neko-hikkoshi/ | [neko-hikkoshi](https://github.com/masato-masa/neko-hikkoshi) |
 | アルバム（ゲームではない） | https://masato-masa.github.io/7242/ | [7242](https://github.com/masato-masa/7242) |
 
 一覧は `index.html` 1枚だけの静的ページ。`kamimura/` には「名もなき神」本体を同梱している
