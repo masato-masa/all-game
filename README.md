@@ -25,6 +25,7 @@
 | ペンギンすべり | https://masato-masa.github.io/penguin-slide/ | [penguin-slide](https://github.com/masato-masa/penguin-slide) |
 | テントむら | https://masato-masa.github.io/tent-village/ | [tent-village](https://github.com/masato-masa/tent-village) |
 | はしわたし | https://masato-masa.github.io/hashiwatashi/ | [hashiwatashi](https://github.com/masato-masa/hashiwatashi) |
+| えがきロジック | https://masato-masa.github.io/egaki-logic/ | [egaki-logic](https://github.com/masato-masa/egaki-logic) |
 | アルバム（ゲームではない） | https://masato-masa.github.io/7242/ | [7242](https://github.com/masato-masa/7242) |
 
 一覧は `index.html` 1枚だけの静的ページ。`kamimura/` には「名もなき神」本体を同梱している
