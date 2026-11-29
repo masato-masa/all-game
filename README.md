@@ -16,6 +16,7 @@
 | かがみのひかり | ひとりで考える論理パズル | 公開中 | 2026-11-22 | https://masato-masa.github.io/mirror-glow/ | [mirror-glow](https://github.com/masato-masa/mirror-glow) |
 | にゃんどく | ひとりで考える論理パズル | 公開中 | 2026-09-09 | https://masato-masa.github.io/nyandoku/ | [nyandoku](https://github.com/masato-masa/nyandoku) |
 | 数式パズル | ひとりで考える論理パズル | 公開中 | 2026-09-05 | https://masato-masa.github.io/math-puzzle/ | [math-puzzle](https://github.com/masato-masa/math-puzzle) |
+| けいとほどき | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/keito-hodoki/ | [keito-hodoki](https://github.com/masato-masa/keito-hodoki) |
 | ころころさいころ | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/korokoro-saikoro/ | [korokoro-saikoro](https://github.com/masato-masa/korokoro-saikoro) |
 | ねこのひっこし | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/neko-hikkoshi/ | [neko-hikkoshi](https://github.com/masato-masa/neko-hikkoshi) |
 | ジュースならべ | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/juice-sort/ | [juice-sort](https://github.com/masato-masa/juice-sort) |
