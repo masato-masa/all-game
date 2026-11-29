@@ -18,6 +18,7 @@
 | ジュースならべ | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/juice-sort/ | [juice-sort](https://github.com/masato-masa/juice-sort) |
 | ペンギンすべり | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/penguin-slide/ | [penguin-slide](https://github.com/masato-masa/penguin-slide) |
 | ピースぴったり | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/piece-pittari/ | [piece-pittari](https://github.com/masato-masa/piece-pittari) |
+| ぎゅうぎゅうバス | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/gyugyu-bus/ | [gyugyu-bus](https://github.com/masato-masa/gyugyu-bus) |
 | あわせどうぶつ | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/awase-doubutsu/ | [awase-doubutsu](https://github.com/masato-masa/awase-doubutsu) |
 | ひっくりパンケーキ | すべる・動かす・ならべる | 公開中 | 2026-11-23 | https://masato-masa.github.io/pancake-flip/ | [pancake-flip](https://github.com/masato-masa/pancake-flip) |
 | かげループ | すべる・動かす・ならべる | 公開中 | 2026-11-08 | https://masato-masa.github.io/kage-loop/ | [kage-loop](https://github.com/masato-masa/kage-loop) |
