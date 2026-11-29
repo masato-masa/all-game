@@ -6,6 +6,7 @@
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| ねこのさんぽみち | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/neko-sanpo/ | [neko-sanpo](https://github.com/masato-masa/neko-sanpo) |
 | ねこのあかり | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/neko-akari/ | [neko-akari](https://github.com/masato-masa/neko-akari) |
 | テントむら | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/tent-village/ | [tent-village](https://github.com/masato-masa/tent-village) |
 | はしわたし | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/hashiwatashi/ | [hashiwatashi](https://github.com/masato-masa/hashiwatashi) |
