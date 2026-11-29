@@ -6,6 +6,7 @@
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| ねこのみはらし | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-miharashi/ | [neko-miharashi](https://github.com/masato-masa/neko-miharashi) |
 | ひとりにゃん | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/hitori-nyan/ | [hitori-nyan](https://github.com/masato-masa/hitori-nyan) |
 | ぱたぱたリバーシ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/patapata-reversi/ | [patapata-reversi](https://github.com/masato-masa/patapata-reversi) |
 | ぱくぱくにゃん | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/pakupaku-nyan/ | [pakupaku-nyan](https://github.com/masato-masa/pakupaku-nyan) |
