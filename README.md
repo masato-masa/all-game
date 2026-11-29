@@ -6,6 +6,7 @@
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| ぱくぱくにゃん | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/pakupaku-nyan/ | [pakupaku-nyan](https://github.com/masato-masa/pakupaku-nyan) |
 | にゃんつなぎ | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/nyan-tsunagi/ | [nyan-tsunagi](https://github.com/masato-masa/nyan-tsunagi) |
 | ねこのさんぽみち | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/neko-sanpo/ | [neko-sanpo](https://github.com/masato-masa/neko-sanpo) |
 | ねこのあかり | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/neko-akari/ | [neko-akari](https://github.com/masato-masa/neko-akari) |
