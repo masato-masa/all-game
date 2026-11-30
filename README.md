@@ -6,6 +6,7 @@
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| ねこのまるまる | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-marumaru/ | [neko-marumaru](https://github.com/masato-masa/neko-marumaru) |
 | ねこのしかく | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-no-shikaku/ | [neko-no-shikaku](https://github.com/masato-masa/neko-no-shikaku) |
 | ねこのみはらし | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-miharashi/ | [neko-miharashi](https://github.com/masato-masa/neko-miharashi) |
 | ひとりにゃん | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/hitori-nyan/ | [hitori-nyan](https://github.com/masato-masa/hitori-nyan) |
