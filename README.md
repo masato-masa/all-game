@@ -6,6 +6,7 @@
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| ねこのおすそわけ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-osusowake/ | [neko-osusowake](https://github.com/masato-masa/neko-osusowake) |
 | ねこのほしぞら | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-hoshizora/ | [neko-hoshizora](https://github.com/masato-masa/neko-hoshizora) |
 | ねこのふなあそび | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-funaasobi/ | [neko-funaasobi](https://github.com/masato-masa/neko-funaasobi) |
 | ねこのまるまる | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-marumaru/ | [neko-marumaru](https://github.com/masato-masa/neko-marumaru) |
