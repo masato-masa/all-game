@@ -6,6 +6,7 @@
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| ねこのむれづくり | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-murezukuri/ | [neko-murezukuri](https://github.com/masato-masa/neko-murezukuri) |
 | ねこのうきしま | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-ukishima/ | [neko-ukishima](https://github.com/masato-masa/neko-ukishima) |
 | ねこのおすそわけ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-osusowake/ | [neko-osusowake](https://github.com/masato-masa/neko-osusowake) |
 | ねこのほしぞら | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-hoshizora/ | [neko-hoshizora](https://github.com/masato-masa/neko-hoshizora) |
