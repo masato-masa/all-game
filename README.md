@@ -6,6 +6,7 @@
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| ながれのパイプ | ひとりで考える論理パズル | 公開中 | 2026-12-03 | https://masato-masa.github.io/nagare-pipe/ | [nagare-pipe](https://github.com/masato-masa/nagare-pipe) |
 | ねこのおふろ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-ofuro/ | [neko-ofuro](https://github.com/masato-masa/neko-ofuro) |
 | ねこのみずたまり | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-mizutamari/ | [neko-mizutamari](https://github.com/masato-masa/neko-mizutamari) |
 | ねこのむれづくり | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-murezukuri/ | [neko-murezukuri](https://github.com/masato-masa/neko-murezukuri) |
