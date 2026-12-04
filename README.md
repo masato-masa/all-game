@@ -12,6 +12,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | ねこのおふろ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-ofuro/ | [neko-ofuro](https://github.com/masato-masa/neko-ofuro) |
 | ねこのみずたまり | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-mizutamari/ | [neko-mizutamari](https://github.com/masato-masa/neko-mizutamari) |
 | ねこのむれづくり | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-murezukuri/ | [neko-murezukuri](https://github.com/masato-masa/neko-murezukuri) |
+| ねこのむれづくり 2 | ひとりで考える論理パズル | 公開中 | 2026-12-04 | https://masato-masa.github.io/neko-murezukuri-2/ | [neko-murezukuri-2](https://github.com/masato-masa/neko-murezukuri-2) |
 | ながれのパイプ | ひとりで考える論理パズル | 公開中 | 2026-12-03 | https://masato-masa.github.io/nagare-pipe/ | [nagare-pipe](https://github.com/masato-masa/nagare-pipe) |
 | かがみのひかり | ひとりで考える論理パズル | 公開中 | 2026-11-22 | https://masato-masa.github.io/mirror-glow/ | [mirror-glow](https://github.com/masato-masa/mirror-glow) |
 | にゃんどく | ひとりで考える論理パズル | 公開中 | 2026-09-09 | https://masato-masa.github.io/nyandoku/ | [nyandoku](https://github.com/masato-masa/nyandoku) |
