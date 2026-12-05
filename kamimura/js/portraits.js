@@ -283,10 +283,10 @@ const STYLE_VARIANTS = ['short','long','messy','tied','hood'];
 
 /* 初期4人だけは実写ポートレートを使う（地図上のドット絵は引き続き FACE_DEFS の配色を使用） */
 const REAL_PORTRAITS = {
-  gain: 'assets/portraits/gain.png',
-  meia: 'assets/portraits/meia.png',
-  noah: 'assets/portraits/noah.png',
-  dorn: 'assets/portraits/dorn.png'
+  gain: 'assets/portraits/gain.webp',
+  meia: 'assets/portraits/meia.webp',
+  noah: 'assets/portraits/noah.webp',
+  dorn: 'assets/portraits/dorn.webp'
 };
 
 const Portrait = {

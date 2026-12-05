@@ -1008,10 +1008,10 @@ const Scene3D = {
 
   resize(){
     const cv = Scene3D.canvas;
-    const w = Math.max(320, cv.clientWidth || cv.parentElement.clientWidth || 900);
+    const w = Math.max(240, cv.clientWidth || cv.parentElement.clientWidth || 900);
     if(w === Scene3D._w) return;
     Scene3D._w = w;
-    const h = Math.round(w * 0.5);
+    const h = Math.round(w * (w < 560 ? 0.78 : 0.5));
     Scene3D.renderer.setSize(w, h, false);
     Scene3D.camera.aspect = w / h;
     Scene3D.camera.updateProjectionMatrix();
