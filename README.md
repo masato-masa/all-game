@@ -9,7 +9,6 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
 | ねずみのぬけみち | すべる・動かす・ならべる | 公開中 | 2026-12-03 | https://masato-masa.github.io/nezumi-nukemichi/ | [nezumi-nukemichi](https://github.com/masato-masa/nezumi-nukemichi) |
-| ねこのおふろ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-ofuro/ | [neko-ofuro](https://github.com/masato-masa/neko-ofuro) |
 | ねこのいろさがし | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-mizutamari/ | [neko-mizutamari](https://github.com/masato-masa/neko-mizutamari) |
 | ねこのむれづくり | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-murezukuri/ | [neko-murezukuri](https://github.com/masato-masa/neko-murezukuri) |
 | ねこのむれづくり 2 | ひとりで考える論理パズル | 公開中 | 2026-12-04 | https://masato-masa.github.io/neko-murezukuri-2/ | [neko-murezukuri-2](https://github.com/masato-masa/neko-murezukuri-2) |
@@ -17,14 +16,11 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | かがみのひかり | ひとりで考える論理パズル | 公開中 | 2026-11-22 | https://masato-masa.github.io/mirror-glow/ | [mirror-glow](https://github.com/masato-masa/mirror-glow) |
 | にゃんどく | ひとりで考える論理パズル | 公開中 | 2026-09-09 | https://masato-masa.github.io/nyandoku/ | [nyandoku](https://github.com/masato-masa/nyandoku) |
 | 数式パズル | ひとりで考える論理パズル | 公開中 | 2026-09-05 | https://masato-masa.github.io/math-puzzle/ | [math-puzzle](https://github.com/masato-masa/math-puzzle) |
-| ひっくりパンケーキ | すべる・動かす・ならべる | 公開中 | 2026-11-23 | https://masato-masa.github.io/pancake-flip/ | [pancake-flip](https://github.com/masato-masa/pancake-flip) |
 | かげループ | すべる・動かす・ならべる | 公開中 | 2026-11-08 | https://masato-masa.github.io/kage-loop/ | [kage-loop](https://github.com/masato-masa/kage-loop) |
 | ねこめいろ | すべる・動かす・ならべる | 公開中 | 2026-09-05 | https://masato-masa.github.io/cat-maze/ | [cat-maze](https://github.com/masato-masa/cat-maze) |
 | ヘビパズル | すべる・動かす・ならべる | 公開中 | 2026-08-22 | https://masato-masa.github.io/snake-puzzle/ | [snake-puzzle](https://github.com/masato-masa/snake-puzzle) |
 | 動物パズル | すべる・動かす・ならべる | 公開中 | 2026-08-31 | https://masato-masa.github.io/animal-puzzle/ | [animal-puzzle](https://github.com/masato-masa/animal-puzzle) |
 | しずくバースト | タイミング・アクション | 公開中 | 2026-11-22 | https://masato-masa.github.io/drop-burst/ | [drop-burst](https://github.com/masato-masa/drop-burst) |
-| とりっこ | カード・対戦・戦略 | 公開中 | 2026-11-22 | https://masato-masa.github.io/torikko/ | [torikko](https://github.com/masato-masa/torikko) |
-| ガゾデュエル | カード・対戦・戦略 | 公開中 | 2026-11-06 | https://masato-masa.github.io/gazo-duel/ | [gazo-duel](https://github.com/masato-masa/gazo-duel) |
 | リアルカードバトル | カード・対戦・戦略 | 公開中 | 2026-10-17 | https://masato-masa.github.io/riale-cardbatlle/ | [riale-cardbatlle](https://github.com/masato-masa/riale-cardbatlle) |
 | キングパズル | カード・対戦・戦略 | 公開中 | 2026-09-14 | https://masato-masa.github.io/king-puzzle/ | [king-puzzle](https://github.com/masato-masa/king-puzzle) |
 | シティビルダーズ | 街・育成 | 公開中 | 2026-09-14 | https://masato-masa.github.io/city-builders/ | [city-builders](https://github.com/masato-masa/city-builders) |
