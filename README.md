@@ -10,8 +10,8 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | --- | --- | --- | --- | --- | --- |
 | ねずみのぬけみち | すべる・動かす・ならべる | 公開中 | 2026-12-03 | https://masato-masa.github.io/nezumi-nukemichi/ | [nezumi-nukemichi](https://github.com/masato-masa/nezumi-nukemichi) |
 | ねこのいろさがし | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-mizutamari/ | [neko-mizutamari](https://github.com/masato-masa/neko-mizutamari) |
-| ねこのむれづくり | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-murezukuri/ | [neko-murezukuri](https://github.com/masato-masa/neko-murezukuri) |
-| ねこのむれづくり 2 | ひとりで考える論理パズル | 公開中 | 2026-12-04 | https://masato-masa.github.io/neko-murezukuri-2/ | [neko-murezukuri-2](https://github.com/masato-masa/neko-murezukuri-2) |
+| ねこのなかまあつめ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/neko-murezukuri/ | [neko-murezukuri](https://github.com/masato-masa/neko-murezukuri) |
+| ねこのむれづくり | ひとりで考える論理パズル | 公開中 | 2026-12-04 | https://masato-masa.github.io/neko-murezukuri-2/ | [neko-murezukuri-2](https://github.com/masato-masa/neko-murezukuri-2) |
 | ねずみのながれ | ひとりで考える論理パズル | 公開中 | 2026-12-03 | https://masato-masa.github.io/nagare-pipe/ | [nagare-pipe](https://github.com/masato-masa/nagare-pipe) |
 | かがみのひかり | ひとりで考える論理パズル | 公開中 | 2026-11-22 | https://masato-masa.github.io/mirror-glow/ | [mirror-glow](https://github.com/masato-masa/mirror-glow) |
 | にゃんどく | ひとりで考える論理パズル | 公開中 | 2026-09-09 | https://masato-masa.github.io/nyandoku/ | [nyandoku](https://github.com/masato-masa/nyandoku) |
