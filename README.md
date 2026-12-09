@@ -8,6 +8,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| にゃんだまディフェンス（仮） | アクション（スリングショット防衛） | 試作を公開中 | 2026-12-09 | https://masato-masa.github.io/pachinko-td/ | [pachinko-td](https://github.com/masato-masa/pachinko-td) |
 | にゃんこロジック | ひとりで考える論理パズル | 公開中（ベータ） | 2026-12-08 | https://masato-masa.github.io/nyanko-logic/ | [nyanko-logic](https://github.com/masato-masa/nyanko-logic) |
 | ねずみのぬけみち | すべる・動かす・ならべる | 公開中 | 2026-12-03 | https://masato-masa.github.io/nezumi-nukemichi/ | [nezumi-nukemichi](https://github.com/masato-masa/nezumi-nukemichi) |
 | ねこのいろさがし | ひとりで考える論理パズル | リリース予定 | 2026-11-30 | https://masato-masa.github.io/neko-mizutamari/ | [neko-mizutamari](https://github.com/masato-masa/neko-mizutamari) |
