@@ -20,7 +20,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | 数式パズル | ひとりで考える論理パズル | 公開中 | 2026-09-05 | https://masato-masa.github.io/math-puzzle/ | [math-puzzle](https://github.com/masato-masa/math-puzzle) |
 | かげループ | すべる・動かす・ならべる | 公開中 | 2026-11-08 | https://masato-masa.github.io/kage-loop/ | [kage-loop](https://github.com/masato-masa/kage-loop) |
 | ねこめいろ | すべる・動かす・ならべる | 公開中 | 2026-09-05 | https://masato-masa.github.io/cat-maze/ | [cat-maze](https://github.com/masato-masa/cat-maze) |
-| ヘビパズル | すべる・動かす・ならべる | リリース予定 | 2026-08-22 | https://masato-masa.github.io/snake-puzzle/ | [snake-puzzle](https://github.com/masato-masa/snake-puzzle) |
+| カルガモパズル | すべる・動かす・ならべる | リリース予定 | 2026-08-22 | https://masato-masa.github.io/snake-puzzle/ | [snake-puzzle](https://github.com/masato-masa/snake-puzzle) |
 | 動物パズル | すべる・動かす・ならべる | 公開中 | 2026-08-31 | https://masato-masa.github.io/animal-puzzle/ | [animal-puzzle](https://github.com/masato-masa/animal-puzzle) |
 | しずくバースト | タイミング・アクション | 公開中 | 2026-11-22 | https://masato-masa.github.io/drop-burst/ | [drop-burst](https://github.com/masato-masa/drop-burst) |
 | リアルカードバトル | カード・対戦・戦略 | 公開中 | 2026-10-17 | https://masato-masa.github.io/riale-cardbatlle/ | [riale-cardbatlle](https://github.com/masato-masa/riale-cardbatlle) |
