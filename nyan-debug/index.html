@@ -15,6 +15,15 @@
 <link rel="stylesheet" href="assets/css/tokens.css">
 <link rel="stylesheet" href="assets/css/chrome.css">
 <style>
+/* ゲーム棚（all-game）の中に置いているので、ホーム画面に「棚へ戻る」を出す。
+   ホーム画面に追加した棚から開くと、同じフォルダ内のページは戻る操作のない画面で開くため。 */
+.home-shelf {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
   :root { --star: #f3c55a; --ok: #1fa35a; --ng: #d9453c; --lamp: #f2b544; }
   body { font-variant-numeric: tabular-nums; }
   .app { gap: 10px; }
@@ -512,6 +521,7 @@ function sheetHTML() {
 function drawTitle() {
   const started = Object.keys(progress.stars).length > 0, nx = firstOpen();
   paint(`<div class="app app-home">
+    <a class="icon-btn home-shelf" href="../" aria-label="ゲーム棚へ戻る">${ICON.back}</a>
     <div class="home-top"><button class="icon-btn" data-act="help" aria-label="遊び方">${ICON.help}</button>
       <button class="icon-btn" data-act="settings" aria-label="設定">${ICON.gear}</button></div>
     <div class="home">
