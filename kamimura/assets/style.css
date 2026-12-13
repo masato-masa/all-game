@@ -368,3 +368,6 @@ button:focus-visible{outline:2px solid var(--gold-soft);outline-offset:2px;}
 .mbtn{padding:6px 12px;}
 .audio-box input[type=range]{height:44px;background:linear-gradient(rgba(236,226,198,.25),rgba(236,226,198,.25)) center/100% 3px no-repeat;border-radius:0;}
 .audio-box input[type=range]::-webkit-slider-thumb{margin-top:0;}
+
+/* ゲーム棚（all-game）へ戻る。棚をホーム画面に追加して開くと、このページは戻る操作のない画面で開くため */
+.btn-ghost.tiny.shelf-back{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:24px;}

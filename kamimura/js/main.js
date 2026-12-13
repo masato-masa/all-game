@@ -336,6 +336,7 @@ function bindUI(){
     }
   });
   window.addEventListener('beforeunload', () => State.save(st));
+  $('shelfBack').addEventListener('click', () => State.save(st));
 }
 
 /* デバッグ・バランス調整用 */
