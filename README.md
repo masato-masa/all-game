@@ -8,6 +8,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| つみきタンク | アクション（戦車の撃ち合い） | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/tsumiki-tank/ | [all-game](https://github.com/masato-masa/all-game/tree/main/tsumiki-tank)（このリポジトリ内。開発は非公開の tsumiki-tank） |
 | ロボアリーナ | アクション（ロボット対戦） | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-arena/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-arena)（このリポジトリ内。開発は非公開の robo-arena） |
 | にゃんデバッグ | ひとりで考える論理パズル | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/nyan-debug/ | [all-game](https://github.com/masato-masa/all-game/tree/main/nyan-debug)（このリポジトリ内。開発は非公開の nyan-debug） |
 | ロボガレージ | カード・対戦・戦略 | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-garage/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-garage)（このリポジトリ内。開発は非公開の robo-garage） |
@@ -36,6 +37,6 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | アルバム（7242） | ゲームではないもの | 公開中 | 2026-08-28 | https://masato-masa.github.io/7242/ | [7242](https://github.com/masato-masa/7242) |
 
 一覧は `index.html` 1枚だけの静的ページ。`kamimura/` には「名もなき神」本体を同梱している
-（単独のリポジトリを持たないため、ここから配信している）。`atsumete-1024/` の「あつめて1024」も同じく同梱（開発リポジトリ merge-1024 は非公開のため、ここから配信。直したら merge-1024 の `prototypes/atsumete-1024/` から写す）。`suji-cross/` の「すうじクロス」も同じ（開発リポジトリ suji-cross は非公開。直したら suji-cross で `node scripts/deploy.mjs` を走らせると、ここへ写して push する）。`robo-arena/` の「ロボアリーナ」も同じく同梱（開発リポジトリ robo-arena は非公開。直したら robo-arena の `scripts/deploy-pages.sh` で `prototypes/robo-arena/` から写す）。`nyan-debug/` の「にゃんデバッグ」も同じく同梱（開発リポジトリ nyan-debug は非公開。直したら nyan-debug の `scripts/deploy.sh` で `prototypes/nyan-debug/` から写す）。`robo-garage/` の「ロボガレージ」も同じ（開発リポジトリ robo-garage は非公開。直したら robo-garage の `scripts/publish-to-shelf.sh` で `prototypes/robo-garage/` から写す）。表紙の画像は各サイトを実際に開いて切り出したもので、
+（単独のリポジトリを持たないため、ここから配信している）。`atsumete-1024/` の「あつめて1024」も同じく同梱（開発リポジトリ merge-1024 は非公開のため、ここから配信。直したら merge-1024 の `prototypes/atsumete-1024/` から写す）。`suji-cross/` の「すうじクロス」も同じ（開発リポジトリ suji-cross は非公開。直したら suji-cross で `node scripts/deploy.mjs` を走らせると、ここへ写して push する）。`robo-arena/` の「ロボアリーナ」も同じく同梱（開発リポジトリ robo-arena は非公開。直したら robo-arena の `scripts/deploy-pages.sh` で `prototypes/robo-arena/` から写す）。`tsumiki-tank/` の「つみきタンク」も同じく同梱（開発リポジトリ tsumiki-tank は非公開。直したら tsumiki-tank の `scripts/deploy-pages.sh` で `prototypes/tsumiki-tank/` から写す）。`nyan-debug/` の「にゃんデバッグ」も同じく同梱（開発リポジトリ nyan-debug は非公開。直したら nyan-debug の `scripts/deploy.sh` で `prototypes/nyan-debug/` から写す）。`robo-garage/` の「ロボガレージ」も同じ（開発リポジトリ robo-garage は非公開。直したら robo-garage の `scripts/publish-to-shelf.sh` で `prototypes/robo-garage/` から写す）。表紙の画像は各サイトを実際に開いて切り出したもので、
 data URI として HTML に埋め込んである（外部リクエストはフォントのみ）。
 ゲームを増やしたら、該当ジャンルの見出しの下に `.row` を1つ（`data-added` に公開日）と、この表に1行足す。直近7日の行には NEW の印が自動で付く。
