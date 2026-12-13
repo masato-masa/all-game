@@ -1,0 +1,776 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: 交わる数式をたどって埋める遊びは、ステージを重ねても楽しいか？ -->
+<!-- Date: 2026-12-13 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="すうじクロス">
+<meta name="theme-color" content="#f6f5ef">
+<link rel="icon" type="image/png" href="assets/cats/normal.png">
+<link rel="apple-touch-icon" href="assets/cats/normal.png">
+<title>すうじクロス</title>
+<!-- 画面の土台はにゃんどくと同じ共通 UI（shared-ui の tokens.css / chrome.css をそのまま写したもの） -->
+<link rel="stylesheet" href="assets/shared/tokens.css">
+<link rel="stylesheet" href="assets/shared/chrome.css">
+<style>
+  /* ここから下は、すうじクロス固有のもの ― 盤面・数字パッド・猫・クリア演出 ― だけ。 */
+  html { touch-action: pan-x pan-y; }
+  body { font-variant-numeric: tabular-nums; }
+  :root {
+    --given-bg: #fbf1eb;      /* 決まっている数字のマス（面の一段下） */
+    --blank-line: #d8c8bf;    /* 空きマスの点線 */
+    --entry: #7a62c4;         /* 自分で入れた数字 */
+    --sel-bg: #ece4fa;        /* 選んでいるマス */
+    --rel-bg: #f5f1fc;        /* 選んでいるマスが入っている式 */
+    --ok-bg: #e4f6e9;         /* 成り立った式の数字 */
+    --ok-ink: #2f9e57;
+    --bad-bg: #fdeceb;
+    --bad-ink: #d9453c;
+  }
+
+  /* ---- ホームの猫（にゃんどくと同じ浮き方） ---- */
+  .home-art { animation: float 2.4s ease-in-out infinite; }
+  .home-cat-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+  /* ---- ヘッダー 2 段目 ---- */
+  .stat-cat { width: 20px; height: 20px; object-fit: contain; display: block; }
+  .difficulty-paws { display: flex; gap: 4px; }
+  .paw { width: 14px; height: 14px; display: block; }
+
+  /* ---- 盤面 ---- */
+  .play { gap: 14px; }
+  .board {
+    display: grid;
+    gap: 4px;
+    padding: 10px;
+    background: var(--surface);
+    border-radius: var(--card-radius);
+    box-shadow: var(--shadow-xs);
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .cell {
+    width: var(--cs); height: var(--cs);
+    display: grid; place-items: center;
+    border-radius: var(--cell-radius);
+    font-size: calc(var(--cs) * 0.46);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--title);
+    position: relative;
+    transition: background-color 0.18s var(--ease), color 0.18s var(--ease);
+  }
+  .cell.empty { visibility: hidden; }
+  .cell.sym { color: var(--muted); font-weight: 600; font-size: calc(var(--cs) * 0.5); }
+  .cell.given { background: var(--given-bg); }
+  .cell.blank {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 2px var(--blank-line);
+    color: var(--entry);
+    cursor: pointer;
+  }
+  .cell.blank.filled { box-shadow: inset 0 0 0 2px #cdbdf0; }
+  .cell.rel.sym { color: var(--accent); }
+  .cell.rel.given, .cell.rel.blank { background: var(--rel-bg); }
+  .cell.sel { background: var(--sel-bg) !important; box-shadow: inset 0 0 0 3px var(--accent) !important; }
+  .cell.ok.num { background: var(--ok-bg); }
+  .cell.ok.blank { box-shadow: inset 0 0 0 2px #a9dcb8; color: var(--ok-ink); }
+  .cell.ok.sym { color: var(--ok-ink); }
+  .cell.bad.blank { background: var(--bad-bg); color: var(--bad-ink); box-shadow: inset 0 0 0 2px #f2b6b1; }
+  .cell.bad.sym { color: var(--bad-ink); }
+  .cell.glow { animation: glow 0.6s var(--ease); }
+  @keyframes glow { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
+  .cell.hinted { animation: hinted 0.5s var(--ease) 0s 3; }
+  @keyframes hinted { 50% { transform: scale(1.12); background: #fff3c4; } }
+  .board[data-won='true'] .cell.num { animation: wave 0.55s var(--ease) both; animation-delay: calc(var(--i) * 45ms); }
+  @keyframes wave { 0% { transform: scale(1); } 45% { transform: scale(1.16); background: #fbd97e; } 100% { transform: scale(1); } }
+
+  /* ---- 数字パッド ---- */
+  .pad {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr) 1.25fr;
+    gap: 8px;
+    width: min(100%, 400px);
+  }
+  .key {
+    height: 46px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--shadow-xs);
+    font: inherit;
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--title);
+    cursor: pointer;
+    transition: transform 0.12s var(--ease), background-color 0.12s var(--ease);
+  }
+  .key:active:not(:disabled) { transform: scale(0.92); background: var(--surface-2); }
+  .key:disabled { opacity: 0.4; cursor: default; }
+  .key.erase { grid-column: 6; grid-row: 1 / span 2; height: auto; font-size: 15px; color: var(--pill-fg); background: var(--surface-2); }
+
+  /* ---- クリア演出（にゃんどくと同じ） ---- */
+  .confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+  .confetti-piece { position: absolute; top: 0; display: block; will-change: transform; }
+  .banner-card {
+    background: var(--surface); border-radius: var(--sheet-radius); padding: 28px 34px 30px;
+    text-align: center; box-shadow: var(--shadow-lg); display: grid; gap: 4px; justify-items: center; min-width: 258px;
+  }
+  .banner-cat { width: 84px; height: 84px; display: grid; place-items: center; animation: hop 0.9s ease-in-out infinite; }
+  .banner-cat img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  @keyframes hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-10px); } }
+  .banner-card h2 { margin: 6px 0 0; font-size: 22px; font-weight: 700; color: var(--title); }
+  .banner-card p { margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+
+  /* ---- 開発者メニュー ---- */
+  .dev-input {
+    width: 92px; border: 2px solid var(--line); border-radius: 10px; padding: 7px 10px; font: inherit;
+    font-size: 15px; font-weight: 700; text-align: right; color: var(--title); background: var(--surface);
+  }
+
+  /* ---- 図鑑（?scene=figures） ---- */
+  .figures { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; padding: 24px; }
+  .figure { display: grid; justify-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .figure img { width: 84px; height: 84px; object-fit: contain; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .home-art, .banner-cat, .cell.glow, .cell.hinted, .board[data-won='true'] .cell.num { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="config.js"></script>
+<script src="puzzle.js"></script>
+<script>
+'use strict';
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.volume is CONFIG.volume.value
+const STEP = 1 / 60;            // simulation step in seconds
+const TITLE = 'すうじクロス';
+const CONTROLS = ['マスをタップして選ぶ', '数字パッドで入れる（2 けたは続けて押す）', 'キー: 0〜9・Backspace・矢印・Z でもどす・H でヒント'];
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+let seed;
+function rng() { // mulberry32。盤は puzzle.js がステージ番号から作るので、ここは紙吹雪の散り方だけ
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const events = []; // window.game.events
+if (params.get('seed')) CONFIG.seed = Number(params.get('seed')) || CONFIG.seed;
+const P = window.SujiPuzzle;
+const $app = document.getElementById('app');
+
+// ---- 保存（localStorage。にゃんどくと同じく、到達したステージとクリア済み） ----
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('sujicross.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('sujicross.' + k, JSON.stringify(v)); } catch { /* 保存できなくても遊べる */ } },
+  del(k) { try { localStorage.removeItem('sujicross.' + k); } catch { /* */ } },
+};
+let maxLevel = Math.max(1, store.get('maxLevel', 1) | 0);
+let cleared = new Set(store.get('cleared', []));
+
+// ---- 音（にゃんどくの効果音と BGM。画面のボタンにも必ず音がつく） ----
+let muted = store.get('muted', false);
+let bgmOn = store.get('bgm', true);
+let audio = null;
+function startAudio() {
+  if (!audio) {
+    try {
+      const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)();
+      const out = ac.createGain(); out.gain.value = 1; out.connect(ac.destination); audio = { ac, out };
+    } catch { audio = { ac: null }; }
+  }
+  if (audio.ac && audio.ac.state === 'suspended') audio.ac.resume();
+  if (bgmOn && bgm.paused) bgm.play().catch(() => {});
+}
+const bgm = new Audio('assets/bgm/main.mp3');
+bgm.loop = true;
+bgm.volume = tune.bgm_volume;
+function semis(n) { return Math.pow(2, n / 12); }
+function sample(name, rate = 1, gain = 1) {
+  if (muted) return;
+  try {
+    const a = new Audio('assets/sfx/' + name + '.wav');
+    a.volume = Math.min(1, tune.volume * gain);
+    a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false;
+    a.playbackRate = rate;
+    a.play().catch(() => {});
+  } catch { /* 音が出せない環境でも遊べる */ }
+}
+const sfx = {
+  ui() { sample('cross', semis(4), 0.7); },
+  open() { sample('cross', semis(8), 0.9); },
+  close() { sample('cross', semis(-2), 0.8); },
+  select() { sample('cat', semis(-2), 0.6); },
+  digit(n) { sample('cross', semis((n % 6) * 1.5), 1); },
+  erase() { sample('cross', semis(-3), 0.8); },
+  undo() { sample('cross', semis(-5), 0.9); },
+  ok(n) { sample('cat', semis(Math.min(n, 6) * 2), 0.8); },
+  bad() { sample('conflict', 1, 0.7); },
+  win() { sample('win', 1, 1); },
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sfx]');
+  if (b && !b.disabled) { const k = b.dataset.sfx; if (k !== 'off' && sfx[k]) sfx[k](); }
+}, true);
+addEventListener('pointerdown', () => startAudio());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) bgm.pause(); else if (bgmOn && audio) bgm.play().catch(() => {});
+});
+function setBgm(on) { bgmOn = on; store.set('bgm', on); if (on) { startAudio(); bgm.play().catch(() => {}); } else bgm.pause(); }
+function setMuted(m) { muted = m; store.set('muted', m); }
+addEventListener('tune', () => { bgm.volume = tune.bgm_volume; });
+
+// ---- アイコン（にゃんどくの SVG と、shared-ui のツールアイコン） ----
+const ICON = {
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--accent)"/><path d="M13.6 7.8 L9.4 12 l4.2 4.2" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  help: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--accent)"/><path d="M9.5 9.3 a2.6 2.6 0 1 1 3.2 2.9 v1.5" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/><circle cx="12.6" cy="16.6" r="1.25" fill="#fff"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--accent)"/><path d="M10.65 7.29 L10.86 5.19 A6.9 6.9 0 0 1 13.14 5.19 L13.35 7.29 A4.9 4.9 0 0 1 14.38 7.71 L16.01 6.38 A6.9 6.9 0 0 1 17.62 7.99 L16.29 9.62 A4.9 4.9 0 0 1 16.71 10.65 L18.81 10.86 A6.9 6.9 0 0 1 18.81 13.14 L16.71 13.35 A4.9 4.9 0 0 1 16.29 14.38 L17.62 16.01 A6.9 6.9 0 0 1 16.01 17.62 L14.38 16.29 A4.9 4.9 0 0 1 13.35 16.71 L13.14 18.81 A6.9 6.9 0 0 1 10.86 18.81 L10.65 16.71 A4.9 4.9 0 0 1 9.62 16.29 L7.99 17.62 A6.9 6.9 0 0 1 6.38 16.01 L7.71 14.38 A4.9 4.9 0 0 1 7.29 13.35 L5.19 13.14 A6.9 6.9 0 0 1 5.19 10.86 L7.29 10.65 A4.9 4.9 0 0 1 7.71 9.62 L6.38 7.99 A6.9 6.9 0 0 1 7.99 6.38 L9.62 7.71 A4.9 4.9 0 0 1 10.65 7.29 Z" fill="#fff"/><circle cx="12" cy="12" r="2.1" fill="var(--accent)"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 L4 9 l5 -5"/><path d="M4 9 h11 a5 5 0 0 1 0 10 h-4"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12 a9 9 0 1 1 -3 -6.7"/><path d="M21 3 v6 h-6"/></svg>',
+  hint: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18 h6"/><path d="M10 22 h4"/><path d="M12 2 a7 7 0 0 0 -4 12.7 V18 h8 v-3.3 A7 7 0 0 0 12 2 Z"/></svg>',
+};
+function paw(filled) {
+  return `<svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><g fill="${filled ? '#B07A86' : '#E4DCD5'}"><ellipse cx="7.6" cy="7.2" rx="2.2" ry="2.9"/><ellipse cx="16.4" cy="7.2" rx="2.2" ry="2.9"/><ellipse cx="3.6" cy="12.6" rx="2" ry="2.5"/><ellipse cx="20.4" cy="12.6" rx="2" ry="2.5"/><path d="M12 11.6 c3.5 0 6.2 2.7 6.2 5.5 c0 2.2 -1.8 3.3 -3.7 3.3 c-1 0 -1.8 -0.4 -2.5 -0.4 s-1.5 0.4 -2.5 0.4 c-1.9 0 -3.7 -1.1 -3.7 -3.3 c0 -2.8 2.7 -5.5 6.2 -5.5 Z"/></g></svg>`;
+}
+const STAGE_PAW = '<svg class="stage-paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16.2" rx="5.6" ry="4.6"/><ellipse cx="5.2" cy="10.4" rx="2.3" ry="3"/><ellipse cx="9.6" cy="5.6" rx="2.3" ry="3"/><ellipse cx="14.4" cy="5.6" rx="2.3" ry="3"/><ellipse cx="18.8" cy="10.4" rx="2.3" ry="3"/></svg>';
+const CAT = { normal: 'assets/cats/normal.png', blink: 'assets/cats/blink.png', happy: 'assets/cats/happy.png', sad: 'assets/cats/sad.png' };
+Object.values(CAT).forEach((s) => { const i = new Image(); i.src = s; }); // まばたきの瞬間に猫が消えないように先に読む
+
+// ---- 状態 ----
+let scene = 'title';
+let play = null; // { level, p, entries, sel, history, hints, won, wonAt, bannerShown, lastAt, lastCell, prev }
+
+function startLevel(level) {
+  closeAllSheets();
+  const p = P.generate(level, CONFIG);
+  const entries = store.get('board.' + level, {}) || {};
+  for (const k of Object.keys(entries)) if (!p.blanks.includes(k)) delete entries[k];
+  play = { level, p, entries, sel: null, history: [], hints: 0, won: false, wonAt: 0, bannerShown: false, lastAt: -9, lastCell: null, prev: statuses(p, entries) };
+  play.sel = p.blanks.find((k) => entries[k] === undefined) || p.blanks[0];
+  scene = 'play';
+  events.push({ type: 'start', level });
+  renderPlay();
+}
+
+function statuses(p, entries) { return p.eqs.map((e) => P.eqStatus(p, e, entries)); }
+const xy = (k) => k.split(',').map(Number);
+
+// ---- 操作 ----
+function select(k) {
+  if (!play || play.won || !play.p.blanks.includes(k)) return;
+  if (play.sel !== k) { play.sel = k; play.lastCell = null; }
+  updateBoard();
+}
+
+function setEntry(k, v, kind) {
+  const before = play.entries[k];
+  if (before === v) return false;
+  play.history.push({ k, before });
+  if (v === undefined) delete play.entries[k]; else play.entries[k] = v;
+  afterChange(kind, v);
+  return true;
+}
+
+function inputDigit(d) {
+  if (!play || play.won || !play.sel) return;
+  const k = play.sel, cur = play.entries[k], now = clock.now();
+  let v = d;
+  // 同じマスに続けて押したら 2 けたにする（1 → 12）。間があいたら入れ直し。
+  if (cur !== undefined && play.lastCell === k && now - play.lastAt < tune.two_digit_window && cur < 10 && cur > 0) v = cur * 10 + d;
+  play.lastAt = now; play.lastCell = k;
+  setEntry(k, v, 'digit');
+}
+
+function erase() {
+  if (!play || play.won || !play.sel) return;
+  play.lastCell = null;
+  if (play.entries[play.sel] === undefined) return;
+  setEntry(play.sel, undefined, 'erase');
+}
+
+function undo() {
+  if (!play || play.won || play.history.length === 0) return;
+  const h = play.history.pop();
+  if (h.all) play.entries = h.all;
+  else if (h.before === undefined) delete play.entries[h.k]; else play.entries[h.k] = h.before;
+  if (h.k) play.sel = h.k;
+  play.lastCell = null;
+  sfx.undo();
+  afterChange('undo');
+}
+
+function resetBoard() {
+  if (!play || play.won || Object.keys(play.entries).length === 0) return;
+  play.history.push({ all: { ...play.entries } });
+  play.entries = {};
+  play.sel = play.p.blanks[0];
+  play.lastCell = null;
+  sfx.erase();
+  afterChange('reset');
+}
+
+function hint() {
+  if (!play || play.won) return;
+  const h = P.hintCell(play.p, play.entries);
+  if (!h) return;
+  play.hints++;
+  play.sel = h.cell;
+  play.lastCell = null;
+  setEntry(h.cell, play.p.solution[h.cell], 'hint');
+  const el = cellEl(h.cell);
+  if (el) { el.classList.remove('hinted'); void el.offsetWidth; el.classList.add('hinted'); }
+  events.push({ type: 'hint', cell: h.cell });
+}
+
+function moveSel(dx, dy) {
+  if (!play || play.won) return;
+  const [sx, sy] = xy(play.sel || play.p.blanks[0]);
+  let best = null, bestD = 1e9;
+  for (const k of play.p.blanks) {
+    const [x, y] = xy(k);
+    const along = (x - sx) * dx + (y - sy) * dy;
+    if (along <= 0) continue;
+    const side = Math.abs((x - sx) * dy) + Math.abs((y - sy) * dx);
+    const d = along + side * 3;
+    if (d < bestD) { bestD = d; best = k; }
+  }
+  if (best) select(best);
+}
+
+function afterChange(kind, v) {
+  const now = statuses(play.p, play.entries);
+  let newOk = 0, newBad = 0;
+  now.forEach((s, i) => {
+    if (s === 'ok' && play.prev[i] !== 'ok') { newOk++; play.p.eqs[i].nums.concat(symCells(play.p.eqs[i])).forEach((k) => glow(k)); }
+    if (s === 'bad' && play.prev[i] !== 'bad') newBad++;
+  });
+  play.prev = now;
+  const okCount = now.filter((s) => s === 'ok').length;
+  if (kind === 'digit' || kind === 'hint') {
+    if (newBad) sfx.bad();
+    else if (newOk) sfx.ok(okCount);
+    else if (kind === 'digit') sfx.digit(v);
+  } else if (kind === 'erase') sfx.erase();
+  // 勝ち: □ が全部埋まって、式が全部成り立った
+  if (play.p.blanks.every((k) => play.entries[k] !== undefined) && now.every((s) => s === 'ok')) {
+    play.won = true;
+    play.wonAt = clock.now();
+    cleared.add(play.level); store.set('cleared', [...cleared]);
+    if (play.level + 1 > maxLevel) { maxLevel = play.level + 1; store.set('maxLevel', maxLevel); }
+    store.del('board.' + play.level);
+    events.push({ type: 'won', level: play.level, hints: play.hints });
+  } else {
+    store.set('board.' + play.level, play.entries);
+    // 入れたマスの式が全部成り立ったら、次の空きマスへ進める（指を動かす手間を減らす）
+    if (kind === 'digit' && newOk && !newBad) {
+      const next = play.p.blanks.find((k) => play.entries[k] === undefined);
+      if (next) { play.sel = next; play.lastCell = null; }
+    }
+  }
+  updateBoard();
+}
+
+function symCells(e) {
+  const [x0, y0] = xy(e.nums[0]);
+  return [1, 3].map((i) => e.dir === 0 ? `${x0 + i},${y0}` : `${x0},${y0 + i}`);
+}
+
+function glow(k) {
+  const el = cellEl(k);
+  if (!el) return;
+  el.classList.remove('glow'); void el.offsetWidth; el.classList.add('glow');
+}
+
+// ---- 画面: ホーム ----
+function renderHome() {
+  scene = 'title';
+  play = null;
+  const started = maxLevel > 1 || cleared.size > 0;
+  $app.className = 'app app-home';
+  $app.innerHTML = `
+    <div class="home-top">
+      <button type="button" class="icon-btn" data-sfx="open" data-act="help" aria-label="遊び方">${ICON.help}</button>
+      <button type="button" class="icon-btn" data-sfx="open" data-act="settings" aria-label="設定">${ICON.gear}</button>
+    </div>
+    <div class="home">
+      <div class="home-art"><img class="home-cat-img" id="home-cat" src="${CAT.normal}" alt="" draggable="false"></div>
+      <h1 class="home-title">${TITLE}</h1>
+      <p class="home-sub">交わる式をたどって、□ をうめよう</p>
+      <div class="home-buttons">
+        <button class="home-btn primary" type="button" data-sfx="select" data-act="resume">${started ? `続きから<span class="home-btn-sub">ステージ ${maxLevel}</span>` : '始める'}</button>
+        <button class="home-btn" type="button" data-sfx="open" data-act="levels">ステージを選ぶ</button>
+      </div>
+      <p class="home-progress">${cleared.size > 0 ? `クリア ${cleared.size} ステージ` : ''}</p>
+    </div>
+    <button type="button" class="dev-pill" data-sfx="open" data-act="dev">テスト用</button>`;
+  blinkLoop();
+}
+
+let blinkTimer = 0;
+function blinkLoop() { // にゃんどくの猫と同じ、不規則な間隔のまばたき（見た目だけ）
+  clearTimeout(blinkTimer);
+  const wait = 2600 + Math.random() * 4200;
+  blinkTimer = setTimeout(() => {
+    const img = document.getElementById('home-cat');
+    if (!img) return;
+    img.src = CAT.blink;
+    setTimeout(() => { if (img.isConnected) img.src = CAT.normal; blinkLoop(); }, 130);
+  }, wait);
+}
+
+// ---- 画面: プレイ ----
+function boardSize(p) {
+  const reserved = 330; // ヘッダー・数字パッド・ツール行・余白
+  const byW = Math.min(innerWidth * 0.92, 440);
+  const byH = Math.max(200, innerHeight - reserved);
+  // マスの大きさ: 横と縦の両方に収まるほう
+  const cs = Math.floor(Math.min((byW - 20 - 4 * (p.w - 1)) / p.w, (byH - 20 - 4 * (p.h - 1)) / p.h, 50));
+  return { cs };
+}
+
+function renderPlay() {
+  const { p, level } = play;
+  const { cs } = boardSize(p);
+  const band = P.band(p.score, CONFIG);
+  let cells = '';
+  let numIdx = 0;
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
+    const k = `${x},${y}`, c = p.cells[k];
+    if (!c) { cells += '<div class="cell empty"></div>'; continue; }
+    if (c.kind === 'num') {
+      const blank = p.blanks.includes(k);
+      cells += `<div class="cell num ${blank ? 'blank' : 'given'}" data-k="${k}" style="--i:${numIdx++}" ${blank ? 'role="button" aria-label="空きマス"' : ''}>${blank ? '' : c.v}</div>`;
+    } else {
+      const sym = c.v === '-' ? '−' : c.v;
+      cells += `<div class="cell sym" data-k="${k}">${sym}</div>`;
+    }
+  }
+  const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => `<button class="key" type="button" data-sfx="off" data-d="${d}">${d}</button>`).join('');
+  $app.className = 'app';
+  $app.style.setProperty('--cs', cs + 'px');
+  $app.innerHTML = `
+    <header class="header">
+      <div class="header-row">
+        <div class="header-left"><button class="icon-btn" type="button" data-sfx="close" data-act="home" aria-label="ホームへ戻る">${ICON.back}</button></div>
+        <h1 class="title">ステージ ${level}</h1>
+        <div class="header-actions">
+          <button class="icon-btn" type="button" data-sfx="open" data-act="help" aria-label="遊び方">${ICON.help}</button>
+          <button class="icon-btn" type="button" data-sfx="open" data-act="settings" aria-label="設定">${ICON.gear}</button>
+        </div>
+      </div>
+      <div class="status-bar">
+        <span class="stat"><img class="stat-cat" src="${CAT.normal}" alt="" draggable="false"><span class="stat-num stat-now" id="filled">0</span><span class="stat-slash">/</span><span class="stat-num stat-total">${p.blanks.length}</span></span>
+        <span class="stat" aria-label="難易度 ${band} / 5"><span class="stat-label">難易度</span><span class="difficulty-paws">${[1, 2, 3, 4, 5].map((i) => paw(i <= band)).join('')}</span></span>
+      </div>
+    </header>
+    <main class="play">
+      <div class="board" id="board" style="grid-template-columns: repeat(${p.w}, var(--cs))">${cells}</div>
+      <div class="pad">${keys}<button class="key erase" type="button" data-sfx="off" data-act="erase">けす</button></div>
+      <footer class="footer">
+        <button class="tool" type="button" data-sfx="off" data-act="undo" aria-label="ひとつ戻す">${ICON.undo}</button>
+        <button class="tool" type="button" data-sfx="off" data-act="reset" aria-label="やり直す">${ICON.reset}</button>
+        <button class="tool" type="button" data-sfx="off" data-act="hint" aria-label="ヒント">${ICON.hint}</button>
+      </footer>
+    </main>`;
+  // 数字パッドを 1〜5 / 6〜0 の 2 段に並べる（けすは右端で 2 段ぶん）
+  const pad = $app.querySelector('.pad');
+  const eraseBtn = pad.querySelector('.erase');
+  pad.prepend(...[...pad.querySelectorAll('.key[data-d]')]);
+  pad.appendChild(eraseBtn);
+  updateBoard();
+}
+
+function cellEl(k) { return document.querySelector(`.cell[data-k="${k}"]`); }
+
+function updateBoard() {
+  if (!play) return;
+  const { p, entries, sel } = play;
+  const st = statuses(p, entries);
+  const rel = new Set();
+  const cls = {};
+  p.eqs.forEach((e, i) => {
+    const all = e.nums.concat(symCells(e));
+    if (sel && e.nums.includes(sel)) all.forEach((k) => rel.add(k));
+    if (st[i] === 'ok') all.forEach((k) => { cls[k] = cls[k] === 'bad' ? 'bad' : 'ok'; });
+    if (st[i] === 'bad') all.forEach((k) => { cls[k] = 'bad'; });
+  });
+  document.querySelectorAll('.cell[data-k]').forEach((el) => {
+    const k = el.dataset.k;
+    const blank = el.classList.contains('blank');
+    if (blank) {
+      const v = entries[k];
+      el.textContent = v === undefined ? '' : String(v);
+      el.classList.toggle('filled', v !== undefined);
+    }
+    el.classList.toggle('sel', k === sel && !play.won);
+    el.classList.toggle('rel', rel.has(k) && !play.won);
+    el.classList.toggle('ok', cls[k] === 'ok');
+    el.classList.toggle('bad', cls[k] === 'bad');
+  });
+  const filled = p.blanks.filter((k) => entries[k] !== undefined).length;
+  const f = document.getElementById('filled');
+  if (f) f.textContent = filled;
+  const board = document.getElementById('board');
+  if (board) board.dataset.won = String(play.won);
+  const q = (a) => $app.querySelector(`[data-act="${a}"]`);
+  if (q('undo')) q('undo').disabled = play.won || play.history.length === 0;
+  if (q('reset')) q('reset').disabled = play.won || Object.keys(entries).length === 0;
+  if (q('hint')) q('hint').disabled = play.won;
+  $app.querySelectorAll('.key').forEach((b) => { b.disabled = play.won; });
+}
+
+// ---- クリア ----
+function showBanner() {
+  play.bannerShown = true;
+  sfx.win();
+  confetti();
+  const hints = play.hints > 0 ? ` · ヒント ${play.hints} 回` : '';
+  openSheet(`
+    <div class="banner-card">
+      <div class="banner-cat"><img src="${CAT.happy}" alt="" draggable="false"></div>
+      <h2>クリア！</h2>
+      <p>ステージ ${play.level} 突破${hints}</p>
+      <button class="sheet-btn" type="button" data-sfx="select" data-act="next">次へ</button>
+      <button class="sheet-link" type="button" data-sfx="close" data-act="home">ホームへ</button>
+    </div>`, { raw: true, closable: false });
+}
+
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const COLORS = ['#9179d1', '#f7c95c', '#fbd97e', '#c4685e', '#22c55e'];
+  const fall = innerHeight + 60;
+  for (let i = 0; i < 30; i++) {
+    const s = document.createElement('span');
+    s.className = 'confetti-piece';
+    const size = 7 + rng() * 5;
+    s.style.cssText = `left:${(i / 30) * 100 + (rng() - 0.5) * 6}%;width:${size}px;height:${size * 0.62}px;background:${COLORS[i % 5]};border-radius:${rng() < 0.35 ? '50%' : '2px'};opacity:0`;
+    box.appendChild(s);
+    const spin = (rng() < 0.5 ? -1 : 1) * (360 + rng() * 420);
+    s.animate([
+      { transform: 'translate(0,-60px) rotate(0)', opacity: 0 },
+      { opacity: 1, offset: 0.06 },
+      { opacity: 1, offset: 0.7 },
+      { transform: `translate(${(rng() - 0.5) * 140}px,${fall}px) rotate(${spin}deg)`, opacity: 0 },
+    ], { duration: 1800 + rng() * 1200, delay: rng() * 800, easing: 'linear', fill: 'forwards' });
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 4000);
+}
+
+// ---- シート（にゃんどく・shared-ui と同じ形） ----
+function closeAllSheets() { document.querySelectorAll('.overlay').forEach((o) => o.remove()); }
+function openSheet(inner, opts = {}) {
+  closeAllSheets();
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+  overlay.innerHTML = opts.raw ? inner : `<div class="sheet ${opts.cls || ''}">${inner}</div>`;
+  document.body.appendChild(overlay);
+  const card = overlay.firstElementChild;
+  if (overlay.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+    card.animate([{ transform: 'translateY(18px) scale(0.92)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.15)' });
+  }
+  overlay.addEventListener('pointerdown', (e) => {
+    if (e.target === overlay && opts.closable !== false) { sfx.close(); closeSheet(overlay); }
+  });
+  return overlay;
+}
+function closeSheet(overlay) {
+  overlay.style.pointerEvents = 'none';
+  if (overlay.animate) overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140 }).finished.then(() => overlay.remove());
+  else overlay.remove();
+}
+
+function openHelp() {
+  openSheet(`
+    <h2 class="sheet-title">遊び方</h2>
+    <ul class="help-list">
+      <li>縦と横の式が、交わるマスの数字を分け合っています。</li>
+      <li>□ に 1〜99 の数字を入れて、すべての式を成り立たせるとクリアです。</li>
+      <li>式は左から右、上から下に読みます。記号は 1 つの式に 1 つだけです。</li>
+      <li>答えはひとつだけ。□ がひとつしかない式から始めると、交わる式が次々に決まります。</li>
+    </ul>
+    <h3 class="sheet-subtitle">操作</h3>
+    <ul class="help-list">
+      <li>□ をタップして選び、下の数字を押します。2 けたは続けて押します（1 → 2 で 12）。</li>
+      <li>「けす」で消せます。成り立った式は緑、埋まって間違っている式は赤になります。</li>
+    </ul>
+    <button class="sheet-btn" type="button" data-sfx="close" data-act="close">閉じる</button>`);
+}
+
+function openSettings() {
+  openSheet(`
+    <h2 class="sheet-title">設定</h2>
+    <div class="sheet-row static"><span>効果音</span><button type="button" class="switch" role="switch" aria-checked="${!muted}" aria-label="効果音" data-sfx="off" data-act="toggle-mute"></button></div>
+    <div class="sheet-row static"><span>BGM</span><button type="button" class="switch" role="switch" aria-checked="${bgmOn}" aria-label="BGM" data-sfx="ui" data-act="toggle-bgm"></button></div>
+    <button class="sheet-btn" type="button" data-sfx="close" data-act="close">閉じる</button>`);
+}
+
+function openLevels() { // shared-ui の stage-list.ts と同じ: 解放済みだけを 1 列、大きい番号が上
+  const current = play ? play.level : maxLevel;
+  const rows = [];
+  for (let i = maxLevel; i >= 1; i--) {
+    rows.push(`<button type="button" class="sheet-row stage-row" data-sfx="select" data-stage="${i}" data-current="${i === current}" data-cleared="${cleared.has(i)}"><span class="stage-no">${i}</span>${cleared.has(i) ? STAGE_PAW : ''}</button>`);
+  }
+  const o = openSheet(`<h2 class="sheet-title">ステージ</h2><div class="sheet-list stage-list">${rows.join('')}</div><button class="sheet-btn sheet-close" type="button" data-sfx="close" data-act="close">とじる</button>`, { cls: 'sheet-levels' });
+  const list = o.querySelector('.stage-list');
+  const cur = o.querySelector('[data-current="true"]');
+  if (list && cur) list.scrollTop = cur.offsetTop - list.clientHeight / 2 + cur.offsetHeight / 2;
+}
+
+function openDev() {
+  openSheet(`
+    <h2 class="sheet-title">テストツール</h2>
+    <p class="dev-note">本番では使わない、動作確認用のボタンです。</p>
+    <div class="sheet-row static"><span>好きなステージへ</span><input class="dev-input" id="dev-level" type="number" min="1" value="${maxLevel}" inputmode="numeric"></div>
+    <button class="sheet-row" type="button" data-sfx="select" data-act="dev-jump">このステージを遊ぶ</button>
+    <button class="sheet-row danger" type="button" data-sfx="ui" data-act="dev-clear">きろくをけす</button>
+    <p class="dev-status" id="dev-status"></p>
+    <button class="sheet-btn" type="button" data-sfx="close" data-act="close">閉じる</button>`);
+}
+
+// ---- クリック（画面全体で 1 つ） ----
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  const stage = t.closest('[data-stage]');
+  if (stage) { startLevel(Number(stage.dataset.stage)); return; }
+  const cell = t.closest('.cell.blank');
+  if (cell) { startAudio(); select(cell.dataset.k); return; }
+  const key = t.closest('.key[data-d]');
+  if (key) { inputDigit(Number(key.dataset.d)); return; }
+  const a = t.closest('[data-act]');
+  if (!a || a.disabled) return;
+  const act = a.dataset.act;
+  const ov = a.closest('.overlay');
+  switch (act) {
+    case 'resume': startLevel(maxLevel); break;
+    case 'levels': openLevels(); break;
+    case 'help': openHelp(); break;
+    case 'settings': openSettings(); break;
+    case 'dev': openDev(); break;
+    case 'home': closeAllSheets(); renderHome(); break;
+    case 'close': if (ov) closeSheet(ov); break;
+    case 'next': startLevel(play.level + 1); break;
+    case 'erase': erase(); break;
+    case 'undo': undo(); break;
+    case 'reset': resetBoard(); break;
+    case 'hint': hint(); break;
+    case 'toggle-mute': setMuted(!muted); a.setAttribute('aria-checked', String(!muted)); if (!muted) sfx.ui(); break;
+    case 'toggle-bgm': setBgm(!bgmOn); a.setAttribute('aria-checked', String(bgmOn)); break;
+    case 'dev-jump': { const n = parseInt(document.getElementById('dev-level').value, 10); if (n >= 1) { if (n > maxLevel) { maxLevel = n; store.set('maxLevel', n); } startLevel(n); } break; }
+    case 'dev-clear':
+      for (let i = 1; i <= maxLevel + 1; i++) store.del('board.' + i);
+      maxLevel = 1; cleared = new Set(); store.set('maxLevel', 1); store.set('cleared', []);
+      document.getElementById('dev-status').textContent = 'きろくをけしました';
+      if (scene === 'title') renderHome();
+      break;
+  }
+});
+addEventListener('resize', () => { if (scene === 'play' && play) { const s = play.sel; renderPlay(); play.sel = s; updateBoard(); } });
+
+// ---- キー（物理キーボード。チェックの press() もここを通る） ----
+const down = new Set(), hit = new Set();
+addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Backspace') e.preventDefault();
+});
+addEventListener('keyup', (e) => down.delete(e.code));
+addEventListener('blur', () => down.clear());
+
+function handleKey(code) {
+  if (document.querySelector('.overlay')) {
+    const ov = document.querySelector('.overlay');
+    if (code === 'Escape' && !ov.querySelector('.banner-card')) { sfx.close(); closeSheet(ov); }
+    if ((code === 'Enter' || code === 'Space') && ov.querySelector('[data-act="next"]')) { sfx.select(); startLevel(play.level + 1); }
+    return;
+  }
+  if (scene === 'title') {
+    if (code === 'Enter' || code === 'Space') { sfx.select(); startLevel(maxLevel); }
+    return;
+  }
+  if (scene !== 'play') return;
+  const m = /^(?:Digit|Numpad)(\d)$/.exec(code);
+  if (m) return inputDigit(Number(m[1]));
+  switch (code) {
+    case 'Backspace': case 'Delete': erase(); break;
+    case 'ArrowRight': moveSel(1, 0); break;
+    case 'ArrowLeft': moveSel(-1, 0); break;
+    case 'ArrowDown': moveSel(0, 1); break;
+    case 'ArrowUp': moveSel(0, -1); break;
+    case 'KeyZ': undo(); break;
+    case 'KeyH': hint(); break;
+    case 'Escape': sfx.close(); renderHome(); break;
+  }
+}
+
+// ---- ループ: 決まった刻みで進める（盤の判定は入力のたびに、クリア画面の間合いはここで） ----
+function step() {
+  for (const code of hit) handleKey(code);
+  hit.clear();
+  if (scene === 'play' && play && play.won && !play.bannerShown && clock.now() - play.wonAt >= tune.clear_delay) showBanner();
+}
+let last, acc = 0;
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now;
+  while (acc >= STEP) { step(); acc -= STEP; }
+}
+function frame() { tick(); requestAnimationFrame(frame); }
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- 図鑑: 絵と盤のマスを名前つきで並べる（?scene=figures） ----
+function renderFigures() {
+  scene = 'figures';
+  $app.className = 'app';
+  const fig = (img, name) => `<div class="figure"><img src="${img}" alt="">${name}</div>`;
+  $app.style.setProperty('--cs', '48px');
+  $app.innerHTML = `<div class="figures">
+    ${fig(CAT.normal, 'ねこ（ふつう）')}${fig(CAT.blink, 'ねこ（まばたき）')}${fig(CAT.happy, 'ねこ（よろこび）')}${fig(CAT.sad, 'ねこ（がっかり）')}
+    <div class="figure"><div class="cell num given">7</div>決まっている数字</div>
+    <div class="figure"><div class="cell num blank"></div>空きマス</div>
+    <div class="figure"><div class="cell num blank filled">12</div>入れた数字</div>
+    <div class="figure"><div class="cell num blank sel">3</div>選んでいるマス</div>
+    <div class="figure"><div class="cell num blank ok">9</div>成り立った式</div>
+    <div class="figure"><div class="cell num blank bad">5</div>間違っている式</div>
+    <div class="figure"><div class="cell sym">×</div>記号</div>
+  </div>`;
+}
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() {
+    if (!play) return { scene, maxLevel, cleared: cleared.size };
+    const filled = play.p.blanks.filter((k) => play.entries[k] !== undefined).length;
+    return { scene, level: play.level, blanks: play.p.blanks.length, filled, hints: play.hints, won: play.won, score: play.p.score, sel: play.sel };
+  },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  get events() { return events; },
+  step(n = 1) { for (let i = 0; i < n; i++) step(); },
+};
+
+seed = Number(params.get('seed')) || 1;
+const start = params.get('scene');
+if (start === 'figures') renderFigures();
+else if (start === 'play') startLevel(Number(params.get('level')) || maxLevel);
+else renderHome();
+last = clock.now();
+if (params.get('manual') !== '1') { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>
