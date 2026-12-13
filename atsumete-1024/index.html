@@ -1,0 +1,577 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: With no new tiles ever appearing, is steering a fixed set of tiles around walls into one 1024 a satisfying aha puzzle? -->
+<!-- Date: 2026-12-13 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5ef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>あつめて1024</title>
+<link rel="icon" href="assets/cats/normal.png">
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/chrome.css">
+<link rel="stylesheet" href="game.css">
+<script>
+  // ピンチ拡大を止める（にゃんどくと同じ。shared-ui/no-zoom.mjs の考え方）
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script src="config.js"></script>
+<script src="engine.js"></script>
+<script src="levels.js"></script>
+<script>
+'use strict';
+// あつめて1024。画面の組み方はにゃんどく（shared-ui の chrome.css）そのまま、盤面だけこのゲームのもの。
+// Game Studios の確かめ用のつくり（一定の刻み・時計・window.game・play と figures の場面）は残してある。
+
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.slideTime is CONFIG.slideTime.value
+const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
+const TITLE = 'あつめて1024';
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const events = []; // window.game.events: anything the game wants a run to see
+const E = window.Engine;
+const LEVELS = window.LEVELS;
+
+// ---- Save ------------------------------------------------------------------------------
+const SAVE_KEY = 'atsumete-1024.v1';
+function loadSave() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    return { cleared: s.cleared || {}, last: s.last || 1, sound: s.sound !== false, all: !!s.all };
+  } catch (e) {
+    return { cleared: {}, last: 1, sound: true, all: false };
+  }
+}
+let save = loadSave();
+function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* 保存できない環境でも遊べる */ } }
+const clearedCount = () => LEVELS.filter((l) => save.cleared[l.no]).length;
+const isOpen = (no) => save.all || no === 1 || !!save.cleared[no] || !!save.cleared[no - 1];
+const firstUncleared = () => (LEVELS.find((l) => !save.cleared[l.no]) || LEVELS[LEVELS.length - 1]).no;
+
+// ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
+const down = new Set(), hit = new Set();
+const pressed = (code) => hit.has(code); // true for one step after the key goes down
+addEventListener('keydown', (e) => {
+  startAudio();
+  if (e.target && e.target.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return;
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', (e) => down.delete(e.code));
+addEventListener('pointerdown', () => startAudio());
+addEventListener('blur', () => down.clear());
+
+// ---- Audio: started on first input; 効果音 in settings, M to mute -------------------------
+let audio = null;
+const samples = {};
+function startAudio() {
+  if (!audio) {
+    try {
+      const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); // a check may inject one
+      const out = ac.createGain(); out.gain.value = save.sound ? tune.volume : 0;
+      out.connect(ac.destination); audio = { ac, out };
+      for (const name of ['win', 'conflict']) {
+        fetch(`assets/sfx/${name}.wav`).then((r) => r.arrayBuffer())
+          .then((b) => ac.decodeAudioData(b)).then((buf) => { samples[name] = buf; }).catch(() => {});
+      }
+    } catch (e) { return; }
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setSound(on) { save.sound = on; writeSave(); if (audio) audio.out.gain.value = on ? tune.volume : 0; }
+addEventListener('tune', () => setSound(save.sound)); // the tweak panel (an add-on) moved a value: the volume follows
+function tone(freq, dur, type = 'sine', vol = 0.25) {
+  if (!audio || !save.sound) return;
+  const t = audio.ac.currentTime, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+function play(name) {
+  if (!audio || !save.sound || !samples[name]) return;
+  const s = audio.ac.createBufferSource(); s.buffer = samples[name]; s.connect(audio.out); s.start();
+}
+const sfx = {
+  tap: () => tone(660, 0.05, 'sine', 0.12),
+  slide: () => tone(300, 0.07, 'sine', 0.14),
+  merge: (v) => tone(380 + Math.log2(v) * 38, 0.14, 'triangle', 0.22),
+  bump: () => tone(150, 0.06, 'sine', 0.1),
+  undo: () => tone(420, 0.06, 'sine', 0.12),
+  win: () => play('win'),
+  dead: () => play('conflict'),
+};
+
+// ---- Icons (shared-ui/tool-icons.mjs と、にゃんどく系のヘッダー丸アイコンを同じ形で) ------
+const ROUND = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--accent)"/>${body}</svg>`;
+const ICON = {
+  back: ROUND('<path d="M13.6 7.8 L9.4 12 l4.2 4.2" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'),
+  help: ROUND('<path d="M9.5 9.3 a2.6 2.6 0 1 1 3.2 2.9 v1.5" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/><circle cx="12.6" cy="16.6" r="1.25" fill="#fff"/>'),
+  gear: ROUND('<path fill="#fff" d="M10.65 7.29 L10.86 5.19 A6.9 6.9 0 0 1 13.14 5.19 L13.35 7.29 A4.9 4.9 0 0 1 14.38 7.71 L16.01 6.38 A6.9 6.9 0 0 1 17.62 7.99 L16.29 9.62 A4.9 4.9 0 0 1 16.71 10.65 L18.81 10.86 A6.9 6.9 0 0 1 18.81 13.14 L16.71 13.35 A4.9 4.9 0 0 1 16.29 14.38 L17.62 16.01 A6.9 6.9 0 0 1 16.01 17.62 L14.38 16.29 A4.9 4.9 0 0 1 13.35 16.71 L13.14 18.81 A6.9 6.9 0 0 1 10.86 18.81 L10.65 16.71 A4.9 4.9 0 0 1 9.62 16.29 L7.99 17.62 A6.9 6.9 0 0 1 6.38 16.01 L7.71 14.38 A4.9 4.9 0 0 1 7.29 13.35 L5.19 13.14 A6.9 6.9 0 0 1 5.19 10.86 L7.29 10.65 A4.9 4.9 0 0 1 7.71 9.62 L6.38 7.99 A6.9 6.9 0 0 1 7.99 6.38 L9.62 7.71 A4.9 4.9 0 0 1 10.65 7.29 Z"/><circle cx="12" cy="12" r="2.1" fill="var(--accent)"/>'),
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 L4 9 l5 -5"/><path d="M4 9 h11 a5 5 0 0 1 0 10 h-4"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12 a9 9 0 1 1 -3 -6.7"/><path d="M21 3 v6 h-6"/></svg>',
+};
+const PAW = '<svg class="stage-paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16.2" rx="5.6" ry="4.6"/><ellipse cx="5.2" cy="10.4" rx="2.3" ry="3"/><ellipse cx="9.6" cy="5.6" rx="2.3" ry="3"/><ellipse cx="14.4" cy="5.6" rx="2.3" ry="3"/><ellipse cx="18.8" cy="10.4" rx="2.3" ry="3"/></svg>';
+
+// ---- Board look ------------------------------------------------------------------------
+const LOOK = {
+  floor: '#ece3dc', wall: '#6f5a5e', wallTop: '#806b6f', paw: '#f6d8d6', pawMark: '#e7aeab', ink: '#735056',
+};
+const FONT = "'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
+// 値が大きいほど濃くなる: クリーム → ピーチ → ローズ → むらさき、1024 は金
+const TILE = {
+  2: ['#fff8ee', LOOK.ink], 4: ['#ffefdc', LOOK.ink], 8: ['#fde2c6', LOOK.ink], 16: ['#fbd0b2', LOOK.ink],
+  32: ['#f7bca5', LOOK.ink], 64: ['#efa09a', '#fff'], 128: ['#e2899c', '#fff'], 256: ['#c98ac0', '#fff'],
+  512: ['#9f80d4', '#fff'], 1024: ['#e2b23e', '#fff'],
+};
+function rr(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function drawPawPrint(c, cx, cy, s, color) {
+  c.fillStyle = color;
+  const k = s / 24;
+  const e = (x, y, rx, ry) => { c.beginPath(); c.ellipse(cx + (x - 12) * k, cy + (y - 12) * k, rx * k, ry * k, 0, 0, Math.PI * 2); c.fill(); };
+  e(12, 16.2, 5.6, 4.6); e(5.2, 10.4, 2.3, 3); e(9.6, 5.6, 2.3, 3); e(14.4, 5.6, 2.3, 3); e(18.8, 10.4, 2.3, 3);
+}
+function drawFloor(c, x, y, s, kind) {
+  const r = Math.max(3, s * 0.14);
+  if (kind === 'wall') {
+    c.fillStyle = LOOK.wall; rr(c, x, y, s, s, r); c.fill();
+    c.fillStyle = LOOK.wallTop; rr(c, x + s * 0.12, y + s * 0.1, s * 0.76, s * 0.18, s * 0.09); c.fill();
+    return;
+  }
+  c.fillStyle = kind === 'paw' ? LOOK.paw : LOOK.floor; rr(c, x, y, s, s, r); c.fill();
+  if (kind === 'paw') drawPawPrint(c, x + s / 2, y + s / 2, s * 0.62, LOOK.pawMark);
+}
+function drawTile(c, x, y, s, v, scale = 1) {
+  const [bg, fg] = TILE[v] || ['#d9c3ba', '#fff'];
+  const d = (s * (1 - scale)) / 2;
+  x += d; y += d; s *= scale;
+  const r = Math.max(4, s * 0.18);
+  c.fillStyle = 'rgba(115, 80, 86, 0.16)'; rr(c, x, y + s * 0.05, s, s, r); c.fill();
+  c.fillStyle = bg; rr(c, x, y, s, s, r); c.fill();
+  if (v === 1024) { c.strokeStyle = '#fff3cf'; c.lineWidth = Math.max(1.5, s * 0.04); rr(c, x + s * 0.07, y + s * 0.07, s * 0.86, s * 0.86, r * 0.7); c.stroke(); }
+  const digits = String(v).length;
+  const fs = s * (digits <= 2 ? 0.46 : digits === 3 ? 0.38 : 0.3);
+  c.fillStyle = fg; c.font = `800 ${fs}px ${FONT}`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(String(v), x + s / 2, y + s / 2 + s * 0.02);
+}
+
+// ---- DOM helpers -----------------------------------------------------------------------
+const root = document.getElementById('root');
+const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let openSheet = null; // いま開いているシートを閉じる関数
+function sheet(html, onClose) {
+  if (openSheet) openSheet();
+  const overlay = h(`<div class="overlay">${html}</div>`);
+  document.body.appendChild(overlay);
+  const card = overlay.firstElementChild;
+  if (!calm && overlay.animate) {
+    overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+    card.animate([{ transform: 'translateY(18px) scale(0.92)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.15)' });
+  }
+  const esc = (e) => { if (e.code === 'Escape') { close(); if (onClose) onClose(); } };
+  function close() { overlay.remove(); if (openSheet === close) openSheet = null; document.removeEventListener('keydown', esc); }
+  overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) { close(); if (onClose) onClose(); } });
+  overlay.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { sfx.tap(); close(); if (onClose) onClose(); }));
+  document.addEventListener('keydown', esc);
+  openSheet = close;
+  return { overlay, close };
+}
+function helpCanvas(kind) {
+  const cv = document.createElement('canvas'); const px = 88; cv.width = px; cv.height = px;
+  const c = cv.getContext('2d');
+  if (kind === 'merge') { drawFloor(c, 0, 0, px, 'floor'); drawTile(c, 8, 8, px - 16, 64); }
+  if (kind === 'wall') drawFloor(c, 0, 0, px, 'wall');
+  if (kind === 'paw') drawFloor(c, 0, 0, px, 'paw');
+  if (kind === 'goal') { drawFloor(c, 0, 0, px, 'floor'); drawTile(c, 8, 8, px - 16, 1024); }
+  return cv;
+}
+function openHelp() {
+  const s = sheet(`<div class="sheet"><h2 class="sheet-title">あそびかた</h2>
+    <ul class="help-rows help-list">
+      <li class="help-row" data-k="merge"><span></span><span>スワイプすると、盤面の数字がぜんぶ同じ向きにすべります。同じ数字がぶつかると 1 つになります。</span></li>
+      <li class="help-row" data-k="wall"><span></span><span>かべで止まります。いっしょに動く数字を、かべで別々の場所に止めましょう。</span></li>
+      <li class="help-row" data-k="paw"><span></span><span>にくきゅうマットにのった数字は、そこで止まります。</span></li>
+      <li class="help-row" data-k="goal"><span></span><span>ぜんぶ合わせると 1024。最後に 1024 が 1 つだけ残ればクリア。新しい数字は出てきません。</span></li>
+    </ul>
+    <p class="dev-note">まちがえたら「もどす」。何回でももどせます。</p>
+    <button class="sheet-btn" type="button" data-close>とじる</button></div>`);
+  s.overlay.querySelectorAll('.help-row').forEach((li) => li.firstElementChild.replaceWith(helpCanvas(li.dataset.k)));
+}
+function openSettings() {
+  const s = sheet(`<div class="sheet"><h2 class="sheet-title">せってい</h2>
+    <div class="sheet-list"><div class="sheet-row static"><span>効果音</span><button class="switch" type="button" role="switch" aria-label="効果音" aria-checked="${save.sound}"></button></div></div>
+    <button class="sheet-btn" type="button" data-close>とじる</button></div>`);
+  const sw = s.overlay.querySelector('.switch');
+  sw.addEventListener('click', () => { setSound(!save.sound); sw.setAttribute('aria-checked', String(save.sound)); sfx.tap(); });
+}
+function openStages() {
+  const items = LEVELS.filter((l) => isOpen(l.no));
+  const current = state && state.level ? state.level.no : firstUncleared();
+  const rows = [...items].reverse().map((l) =>
+    `<button type="button" class="sheet-row stage-row" data-stage="${l.no}" data-current="${l.no === current}"><span class="stage-no">${l.no}</span>${save.cleared[l.no] ? PAW : ''}</button>`).join('');
+  const s = sheet(`<div class="sheet sheet-levels"><h2 class="sheet-title">ステージ</h2><div class="sheet-list stage-list">${rows}</div><button class="sheet-btn sheet-close" type="button" data-close>とじる</button></div>`);
+  const list = s.overlay.querySelector('.stage-list'), cur = s.overlay.querySelector('[data-current="true"]');
+  if (list && cur) list.scrollTop = cur.offsetTop - list.clientHeight / 2 + cur.offsetHeight / 2;
+  s.overlay.querySelectorAll('[data-stage]').forEach((b) => b.addEventListener('click', () => { sfx.tap(); s.close(); startLevel(Number(b.dataset.stage)); }));
+}
+function openDev() {
+  const s = sheet(`<div class="sheet"><h2 class="sheet-title">テストツール</h2>
+    <p class="dev-note">確かめ用です。ふつうに遊ぶときは使いません。</p>
+    <div class="sheet-list">
+      <button class="sheet-row" type="button" data-act="all"><span>全ステージ開放</span></button>
+      <button class="sheet-row danger" type="button" data-act="wipe"><span>記録を全部消す</span></button>
+    </div>
+    <p class="dev-status"></p>
+    <button class="sheet-btn" type="button" data-close>とじる</button></div>`, () => enter('title'));
+  const st = s.overlay.querySelector('.dev-status');
+  s.overlay.querySelector('[data-act="all"]').addEventListener('click', () => { save.all = true; writeSave(); st.textContent = '全ステージを開けました'; sfx.tap(); });
+  s.overlay.querySelector('[data-act="wipe"]').addEventListener('click', () => { save = { cleared: {}, last: 1, sound: save.sound, all: false }; writeSave(); st.textContent = '記録を消しました'; sfx.tap(); });
+}
+
+// ---- The board on the play screen ------------------------------------------------------
+let boardEl = null, canvas = null, ctx = null, view = { px: 0, dpr: 1 };
+function fitBoard() {
+  if (!boardEl) return;
+  const r = boardEl.getBoundingClientRect();
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  view = { px: r.width, dpr };
+  canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+}
+function layout(board) {
+  const pad = tune.boardPad, size = view.px - pad * 2;
+  const n = Math.max(board.w, board.h);
+  const cell = size / (n + (n - 1) * tune.cellGap), gap = cell * tune.cellGap;
+  const bw = board.w * cell + (board.w - 1) * gap, bh = board.h * cell + (board.h - 1) * gap;
+  const ox = pad + (size - bw) / 2, oy = pad + (size - bh) / 2;
+  return { cell, at: (i) => [ox + (i % board.w) * (cell + gap), oy + Math.floor(i / board.w) * (cell + gap)] };
+}
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+function drawBoard() {
+  if (!ctx || !state || !state.board) return;
+  const { board, grid } = state;
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.clearRect(0, 0, view.px, view.px);
+  const L = layout(board), s = L.cell;
+  for (let i = 0; i < board.w * board.h; i++) {
+    const [x, y] = L.at(i);
+    drawFloor(ctx, x, y, s, board.wall[i] ? 'wall' : board.paw[i] ? 'paw' : 'floor');
+  }
+  const a = state.anim;
+  if (a && a.t < a.slide) {
+    const k = ease(Math.min(1, a.t / a.slide));
+    const movers = new Set(a.steps.map((st) => st.from));
+    for (let i = 0; i < a.prev.length; i++) if (a.prev[i] && !movers.has(i)) { const [x, y] = L.at(i); drawTile(ctx, x, y, s, a.prev[i]); }
+    for (const st of a.steps) {
+      const [x0, y0] = L.at(st.from), [x1, y1] = L.at(st.to);
+      drawTile(ctx, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, s, st.value);
+    }
+    return;
+  }
+  for (let i = 0; i < grid.length; i++) {
+    if (!grid[i]) continue;
+    const [x, y] = L.at(i);
+    let sc = 1;
+    if (a && a.pops.has(i)) { const p = Math.min(1, (a.t - a.slide) / Math.max(0.01, tune.popTime)); sc = 1 + tune.popScale * Math.sin(Math.PI * p); }
+    drawTile(ctx, x, y, s, grid[i], sc);
+  }
+}
+
+// ---- Play state ------------------------------------------------------------------------
+let scene, state, ui = {};
+function reset() {
+  seed = Number(params.get('seed')) || CONFIG.seed;
+  state = { t: 0, score: 0, gained: '', level: null, board: null, grid: null, history: [], moves: 0, anim: null, dead: false, cleared: false, clearAt: 0 };
+}
+function loadLevel(no) {
+  const lv = LEVELS.find((l) => l.no === no) || LEVELS[0];
+  const board = E.parseLevel(lv);
+  state.level = lv; state.board = board; state.grid = E.gridFromTiles(board, lv.tiles);
+  state.history = []; state.moves = 0; state.anim = null; state.dead = false; state.cleared = false; state.clearAt = 0;
+  state.score = 0; state.gained = '';
+  save.last = lv.no; writeSave();
+  events.push({ type: 'level', no: lv.no });
+}
+function startLevel(no) { reset(); loadLevel(no); enter('play'); }
+const NOTES = {};
+(function teachNotes() { // その面で初めて出てくるものを一言で
+  NOTES[1] = 'スワイプすると、数字がぜんぶ同じ向きにすべるよ';
+  NOTES[2] = 'まちがえたら「もどす」で 1 手もどせるよ';
+  let wall = false, paw = false;
+  for (const l of LEVELS) {
+    if (!wall && l.rows.some((r) => r.includes('#'))) { wall = true; NOTES[l.no] = NOTES[l.no] || 'かべにぶつかった数字は、そこで止まるよ'; }
+    if (!paw && l.rows.some((r) => r.includes('p'))) { paw = true; NOTES[l.no] = 'にくきゅうマットにのった数字は、そこで止まるよ'; }
+  }
+})();
+function setNote() {
+  if (!ui.note) return;
+  ui.note.classList.toggle('warn', state.dead);
+  ui.note.textContent = state.dead ? 'もう 1024 は作れません。「もどす」で 1 手もどそう' : (NOTES[state.level.no] || state.level.name);
+}
+function refreshHud() {
+  if (!ui.tiles) return;
+  ui.tiles.textContent = String(E.countTiles(state.grid));
+  ui.moves.textContent = String(state.moves);
+  ui.undo.disabled = state.history.length === 0;
+  ui.reset.disabled = state.moves === 0;
+  boardEl.classList.toggle('dead', state.dead);
+  setNote();
+}
+let deadTimer = 0, deadToken = 0;
+function checkDead() {
+  clearTimeout(deadTimer);
+  const token = ++deadToken;
+  if (E.countTiles(state.grid) <= 1) return;
+  deadTimer = setTimeout(() => {
+    if (token !== deadToken || !state.board) return;
+    const r = E.solve(state.board, state.grid, tune.deadCap);
+    const dead = r.complete && !r.solvable;
+    if (dead !== state.dead) {
+      state.dead = dead;
+      if (dead) { sfx.dead(); events.push({ type: 'dead', moves: state.moves }); }
+      refreshHud();
+    }
+  }, 30);
+}
+function move(dir) {
+  if (state.cleared) return;
+  state.anim = null;
+  const r = E.slide(state.board, state.grid, dir);
+  if (!r.moved) { sfx.bump(); events.push({ type: 'blocked', dir }); return; }
+  state.history.push({ grid: state.grid, moves: state.moves });
+  const prev = state.grid;
+  state.grid = r.grid; state.moves++;
+  const merged = r.steps.filter((s) => s.merged);
+  state.anim = { t: 0, slide: tune.slideTime, end: tune.slideTime + tune.popTime, prev, steps: r.steps, pops: new Set(merged.map((s) => s.into)) };
+  if (merged.length) {
+    const top = Math.max(...merged.map((s) => s.value * 2));
+    setTimeout(() => sfx.merge(top), tune.slideTime * 900);
+    state.score = Math.max(state.score, top);
+  } else sfx.slide();
+  events.push({ type: 'move', dir, merged: merged.length, tiles: E.countTiles(state.grid) });
+  state.dead = false;
+  if (E.countTiles(state.grid) === 1) { state.cleared = true; state.clearAt = state.t + tune.slideTime + tune.popTime + tune.clearDelay; }
+  refreshHud();
+  checkDead();
+}
+function undo() {
+  if (state.cleared || !state.history.length) return;
+  state.anim = null;
+  const h0 = state.history.pop();
+  state.grid = h0.grid; state.moves = h0.moves; state.dead = false;
+  sfx.undo(); events.push({ type: 'undo' });
+  refreshHud(); checkDead();
+}
+function restart() {
+  if (state.cleared || state.moves === 0) return;
+  state.anim = null;
+  state.history.push({ grid: state.grid, moves: state.moves }); // もどすで、やりなおす前に戻れる
+  state.grid = E.gridFromTiles(state.board, state.level.tiles); state.moves = 0; state.dead = false;
+  sfx.undo(); events.push({ type: 'restart' });
+  refreshHud(); checkDead();
+}
+function showClear() {
+  const no = state.level.no, best = state.level.best;
+  save.cleared[no] = Math.min(save.cleared[no] || Infinity, state.moves); writeSave();
+  state.gained = `ステージ ${no} クリア`;
+  sfx.win(); events.push({ type: 'clear', no, moves: state.moves, best });
+  const next = LEVELS.find((l) => l.no === no + 1);
+  const s = sheet(`<div class="sheet clear-card"><img src="assets/cats/happy.png" alt=""><h2 class="sheet-title">1024 ができた</h2>
+    <p class="clear-moves">${state.moves} 手でクリア${state.moves <= best ? '（いちばん少ない手数）' : `（いちばん少ないと ${best} 手）`}</p>
+    ${next ? '<button class="sheet-btn" type="button" data-act="next">次のステージ</button>' : '<p class="dev-note">ぜんぶのステージをクリアしました</p>'}
+    <button class="sheet-btn quiet" type="button" data-act="stages">ステージを選ぶ</button></div>`, () => enter('title'));
+  const nb = s.overlay.querySelector('[data-act="next"]');
+  if (nb) nb.addEventListener('click', () => { sfx.tap(); s.close(); startLevel(no + 1); });
+  s.overlay.querySelector('[data-act="stages"]').addEventListener('click', () => { sfx.tap(); s.close(); enter('title'); openStages(); });
+}
+
+// ---- Screens ---------------------------------------------------------------------------
+function enter(name) {
+  if (openSheet) openSheet();
+  scene = name;
+  ui = {}; boardEl = null; canvas = null; ctx = null;
+  root.innerHTML = '';
+  scenes[name].enter();
+  events.push({ type: 'scene', name });
+}
+const headerBtn = (cls, label, icon) => `<button class="icon-btn ${cls}" type="button" aria-label="${label}">${icon}</button>`;
+let blinkT = 0, blinkOn = false;
+const scenes = {
+  title: {
+    enter() {
+      const n = clearedCount(), started = n > 0;
+      const el = h(`<div class="app app-home">
+        <div class="home-top">${headerBtn('b-help', 'あそびかた', ICON.help)}${headerBtn('b-gear', 'せってい', ICON.gear)}</div>
+        <div class="home">
+          <div class="home-art"><img src="assets/cats/normal.png" alt=""></div>
+          <h1 class="home-title">${TITLE}</h1>
+          <p class="home-sub">数字をあつめて、1024 を 1 つ作ろう</p>
+          <div class="home-buttons">
+            <button class="home-btn primary b-start" type="button">${started ? `続きから<span class="home-btn-sub">ステージ ${firstUncleared()}</span>` : '始める'}</button>
+            <button class="home-btn b-stages" type="button">ステージを選ぶ</button>
+          </div>
+          <p class="home-progress">クリア ${n} / ${LEVELS.length}</p>
+        </div>
+        <button class="dev-pill" type="button">テスト用</button>
+      </div>`);
+      root.appendChild(el);
+      ui.cat = el.querySelector('.home-art img');
+      el.querySelector('.b-start').addEventListener('click', () => { sfx.tap(); startLevel(firstUncleared()); });
+      el.querySelector('.b-stages').addEventListener('click', () => { sfx.tap(); openStages(); });
+      el.querySelector('.b-help').addEventListener('click', () => { sfx.tap(); openHelp(); });
+      el.querySelector('.b-gear').addEventListener('click', () => { sfx.tap(); openSettings(); });
+      el.querySelector('.dev-pill').addEventListener('click', () => { sfx.tap(); openDev(); });
+      blinkT = 0; blinkOn = false;
+    },
+    update(dt) {
+      if (!openSheet && (pressed('Enter') || pressed('Space'))) { startLevel(firstUncleared()); return; }
+      blinkT += dt;
+      if (ui.cat) {
+        if (!blinkOn && blinkT > tune.blinkEvery) { blinkOn = true; ui.cat.src = 'assets/cats/blink.png'; }
+        if (blinkOn && blinkT > tune.blinkEvery + 0.14) { blinkOn = false; blinkT = 0; ui.cat.src = 'assets/cats/normal.png'; }
+      }
+    },
+    draw() {},
+  },
+  play: {
+    enter() {
+      if (!state || !state.level) { reset(); loadLevel(Number(params.get('stage')) || firstUncleared()); }
+      const el = h(`<div class="app">
+        <header class="header">
+          <div class="header-row">
+            <div class="header-left">${headerBtn('b-back', 'もどる', ICON.back)}</div>
+            <h1 class="title">ステージ ${state.level.no}</h1>
+            <div class="header-actions">${headerBtn('b-help', 'あそびかた', ICON.help)}${headerBtn('b-gear', 'せってい', ICON.gear)}</div>
+          </div>
+          <div class="status-bar">
+            <span class="stat"><span class="stat-label">のこり</span><span class="stat-num s-tiles">0</span></span>
+            <span class="stat"><span class="stat-label">手数</span><span class="stat-num s-moves">0</span></span>
+          </div>
+        </header>
+        <main class="play">
+          <div class="board"><canvas></canvas></div>
+          <p class="play-note"></p>
+          <footer class="footer">
+            <button class="tool b-undo" type="button" aria-label="もどす">${ICON.undo}</button>
+            <button class="tool b-reset" type="button" aria-label="さいしょから">${ICON.reset}</button>
+          </footer>
+        </main>
+      </div>`);
+      root.appendChild(el);
+      boardEl = el.querySelector('.board'); canvas = boardEl.querySelector('canvas'); ctx = canvas.getContext('2d');
+      ui.tiles = el.querySelector('.s-tiles'); ui.moves = el.querySelector('.s-moves'); ui.note = el.querySelector('.play-note');
+      ui.undo = el.querySelector('.b-undo'); ui.reset = el.querySelector('.b-reset');
+      el.querySelector('.b-back').addEventListener('click', () => { sfx.tap(); enter('title'); });
+      el.querySelector('.b-help').addEventListener('click', () => { sfx.tap(); openHelp(); });
+      el.querySelector('.b-gear').addEventListener('click', () => { sfx.tap(); openSettings(); });
+      ui.undo.addEventListener('click', () => undo());
+      ui.reset.addEventListener('click', () => restart());
+      // スワイプ: 盤面の上で指をすべらせた向き（盤面の外まで伸びてもよい）
+      let start = null;
+      boardEl.addEventListener('pointerdown', (e) => {
+        start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        try { boardEl.setPointerCapture(e.pointerId); } catch (err) { /* ok */ }
+      });
+      boardEl.addEventListener('pointerup', (e) => {
+        if (!start || e.pointerId !== start.id) return;
+        const dx = e.clientX - start.x, dy = e.clientY - start.y; start = null;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < tune.swipeMin) return;
+        hit.add(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp'));
+      });
+      boardEl.addEventListener('pointercancel', () => { start = null; });
+      fitBoard(); refreshHud(); checkDead();
+    },
+    update(dt) {
+      state.t += dt;
+      if (state.anim) { state.anim.t += dt; if (state.anim.t >= state.anim.end) state.anim = null; }
+      if (state.cleared) { if (state.clearAt && state.t >= state.clearAt) { state.clearAt = 0; showClear(); } return; }
+      if (openSheet) return;
+      if (pressed('ArrowLeft') || pressed('KeyA')) move('left');
+      else if (pressed('ArrowRight') || pressed('KeyD')) move('right');
+      else if (pressed('ArrowUp') || pressed('KeyW')) move('up');
+      else if (pressed('ArrowDown') || pressed('KeyS')) move('down');
+      else if (pressed('KeyZ') || pressed('Backspace')) undo();
+      else if (pressed('KeyR')) restart();
+      else if (pressed('Escape')) enter('title');
+    },
+    draw() { drawBoard(); },
+  },
+  // 形の一覧（?scene=figures）: 盤面に出てくるものを、遊ぶときと同じ描き方で並べる
+  figures: {
+    enter() {
+      const el = h('<div class="figures"></div>');
+      const add = (label, paint) => {
+        const f = h(`<figure><canvas width="144" height="144"></canvas><figcaption>${label}</figcaption></figure>`);
+        paint(f.querySelector('canvas').getContext('2d')); el.appendChild(f);
+      };
+      add('床', (c) => drawFloor(c, 8, 8, 128, 'floor'));
+      add('かべ', (c) => drawFloor(c, 8, 8, 128, 'wall'));
+      add('にくきゅうマット', (c) => drawFloor(c, 8, 8, 128, 'paw'));
+      for (let v = 2; v <= 1024; v *= 2) add(String(v), (c) => { drawFloor(c, 8, 8, 128, 'floor'); drawTile(c, 16, 16, 112, v); });
+      root.appendChild(el);
+    },
+    update(dt) { if (state) state.t += dt; },
+    draw() {},
+  },
+};
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function step() {
+  if (pressed('KeyM')) { setSound(!save.sound); hit.delete('KeyM'); }
+  scenes[scene].update(STEP); hit.clear();
+}
+let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last two steps
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now; // a stall never fast-forwards the game
+  while (acc >= STEP) { step(); acc -= STEP; }
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawFrame() { scenes[scene].draw(); }
+function frame() { tick(); requestAnimationFrame(frame); }
+// A headless browser on a time budget runs timers but almost no animation frames.
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+addEventListener('resize', () => { fitBoard(); drawFrame(); });
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { if (on) down.add(code); else down.delete(code); },
+  get events() { return events; }, // the loop steps; a check empties it
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+};
+
+reset();
+const want = params.get('scene');
+if (want === 'play') loadLevel(Number(params.get('stage')) || firstUncleared());
+enter(scenes[want] ? want : 'title');
+last = clock.now();
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>

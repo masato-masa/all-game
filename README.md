@@ -8,6 +8,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
+| あつめて1024 | すべる・動かす・ならべる | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/atsumete-1024/ | [all-game](https://github.com/masato-masa/all-game/tree/main/atsumete-1024)（このリポジトリ内。開発は非公開の merge-1024） |
 | にゃんだまディフェンス（仮） | アクション（スリングショット防衛） | 試作を公開中 | 2026-12-09 | https://masato-masa.github.io/pachinko-td/ | [pachinko-td](https://github.com/masato-masa/pachinko-td) |
 | にゃんこロジック | ひとりで考える論理パズル | 公開中（ベータ） | 2026-12-08 | https://masato-masa.github.io/nyanko-logic/ | [nyanko-logic](https://github.com/masato-masa/nyanko-logic) |
 | ねずみのぬけみち | すべる・動かす・ならべる | 公開中 | 2026-12-03 | https://masato-masa.github.io/nezumi-nukemichi/ | [nezumi-nukemichi](https://github.com/masato-masa/nezumi-nukemichi) |
@@ -31,6 +32,6 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | アルバム（7242） | ゲームではないもの | 公開中 | 2026-08-28 | https://masato-masa.github.io/7242/ | [7242](https://github.com/masato-masa/7242) |
 
 一覧は `index.html` 1枚だけの静的ページ。`kamimura/` には「名もなき神」本体を同梱している
-（単独のリポジトリを持たないため、ここから配信している）。表紙の画像は各サイトを実際に開いて切り出したもので、
+（単独のリポジトリを持たないため、ここから配信している）。`atsumete-1024/` の「あつめて1024」も同じく同梱（開発リポジトリ merge-1024 は非公開のため、ここから配信。直したら merge-1024 の `prototypes/atsumete-1024/` から写す）。表紙の画像は各サイトを実際に開いて切り出したもので、
 data URI として HTML に埋め込んである（外部リクエストはフォントのみ）。
 ゲームを増やしたら、該当ジャンルの見出しの下に `.row` を1つ（`data-added` に公開日）と、この表に1行足す。直近7日の行には NEW の印が自動で付く。

@@ -1,0 +1,114 @@
+/* PROTOTYPE - NOT FOR PRODUCTION
+ * あつめて1024 の盤面と、このゲームだけの見た目。枠（ヘッダー・シート・ホーム）は shared/chrome.css。 */
+
+
+.board {
+  position: relative;
+  width: min(92vw, 460px, calc(100dvh - 300px));
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  background: var(--surface);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow-xs);
+  touch-action: none;
+}
+.board canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.board.dead canvas {
+  opacity: 0.55;
+  transition: opacity 0.3s var(--ease);
+}
+
+.play-note {
+  min-height: 22px;
+  margin: 10px 16px 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.play-note.warn {
+  color: var(--warn);
+}
+
+.stat-tile {
+  font-weight: 800;
+}
+
+/* ホームの猫: にゃんどくと同じ 4 表情の絵。まばたきだけする */
+.home-art img {
+  width: 128px;
+  height: 128px;
+  display: block;
+}
+
+/* クリアのカード */
+.clear-card {
+  text-align: center;
+}
+.clear-card img {
+  width: 112px;
+  height: 112px;
+  margin: 0 auto -4px;
+  display: block;
+}
+.clear-moves {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* 遊び方の小さな図 */
+.help-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.help-row {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--title);
+}
+.help-row canvas {
+  width: 44px;
+  height: 44px;
+}
+
+/* 形の一覧（?scene=figures、確かめ用） */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  padding: 24px;
+}
+.figures figure {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--title);
+}
+.figures canvas {
+  width: 72px;
+  height: 72px;
+  display: block;
+  margin-bottom: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board.dead canvas {
+    transition: none;
+  }
+}
