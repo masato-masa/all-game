@@ -14,8 +14,8 @@
 <link rel="apple-touch-icon" href="assets/cats/normal.png">
 <title>すうじクロス</title>
 <!-- 画面の土台はにゃんどくと同じ共通 UI（shared-ui の tokens.css / chrome.css をそのまま写したもの） -->
-<link rel="stylesheet" href="assets/shared/tokens.css?v=0b89edd">
-<link rel="stylesheet" href="assets/shared/chrome.css?v=0b89edd">
+<link rel="stylesheet" href="assets/shared/tokens.css?v=84cad3b">
+<link rel="stylesheet" href="assets/shared/chrome.css?v=84cad3b">
 <style>
   /* ここから下は、すうじクロス固有のもの ― 盤面・数字パッド・猫・クリア演出 ― だけ。 */
   html { touch-action: pan-x pan-y; }
@@ -114,7 +114,7 @@
   }
   .key:active:not(:disabled) { transform: scale(0.92); background: var(--surface-2); }
   .key:disabled { opacity: 0.4; cursor: default; }
-  .key.used { color: var(--muted); background: var(--surface-2); box-shadow: none; }
+  .key.used { opacity: .35; box-shadow: none; }
   .key.erase { font-size: 15px; color: var(--pill-fg); background: var(--surface-2); }
   /* ヒントの一言（数秒で消える） */
   .note { min-height: 1.4em; margin: -4px 0 -6px; font-size: 13px; color: var(--muted); text-align: center; opacity: 0; transition: opacity 0.25s var(--ease); }
@@ -153,8 +153,8 @@
 </head>
 <body>
 <div id="app"></div>
-<script src="config.js?v=0b89edd"></script>
-<script src="puzzle.js?v=0b89edd"></script>
+<script src="config.js?v=84cad3b"></script>
+<script src="puzzle.js?v=84cad3b"></script>
 <script>
 'use strict';
 // ---- Built to be checked ----------------------------------------------------------------
