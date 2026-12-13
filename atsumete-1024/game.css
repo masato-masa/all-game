@@ -40,6 +40,13 @@
   font-weight: 800;
 }
 
+/* ホーム左上: ゲーム棚へもどる（右上の ? と設定と同じ高さ・同じ丸） */
+.home-left {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
+}
+
 /* ホームの猫: にゃんどくと同じ 4 表情の絵。まばたきだけする */
 .home-art img {
   width: 128px;

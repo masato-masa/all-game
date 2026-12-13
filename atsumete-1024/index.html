@@ -35,6 +35,8 @@ const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.slideTime is CONFIG.slideTime.value
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
 const TITLE = 'あつめて1024';
+// ゲーム棚（ホーム画面に追加したアプリ）の中で開くと、ブラウザの戻るが無い。ホームの左上から棚へ戻れるようにする
+const SHELF_URL = 'https://masato-masa.github.io/all-game/';
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 let seed;
 function rng() { // mulberry32; every gameplay random call reads this, never Math.random
@@ -419,6 +421,7 @@ const scenes = {
     enter() {
       const n = clearedCount(), started = n > 0;
       const el = h(`<div class="app app-home">
+        <div class="home-left"><a class="icon-btn b-shelf" href="${SHELF_URL}" aria-label="ゲーム棚へもどる">${ICON.back}</a></div>
         <div class="home-top">${headerBtn('b-help', 'あそびかた', ICON.help)}${headerBtn('b-gear', 'せってい', ICON.gear)}</div>
         <div class="home">
           <div class="home-art"><img src="assets/cats/normal.png" alt=""></div>
@@ -439,6 +442,7 @@ const scenes = {
       el.querySelector('.b-help').addEventListener('click', () => { sfx.tap(); openHelp(); });
       el.querySelector('.b-gear').addEventListener('click', () => { sfx.tap(); openSettings(); });
       el.querySelector('.dev-pill').addEventListener('click', () => { sfx.tap(); openDev(); });
+      el.querySelector('.b-shelf').addEventListener('click', () => sfx.tap());
       blinkT = 0; blinkOn = false;
     },
     update(dt) {
