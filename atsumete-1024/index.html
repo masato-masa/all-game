@@ -324,14 +324,14 @@ const NOTES = {};
 function setNote() {
   if (!ui.note) return;
   ui.note.classList.toggle('warn', state.dead);
-  ui.note.textContent = state.dead ? 'もう 1024 は作れません。「もどす」で 1 手もどそう' : (NOTES[state.level.no] || state.level.name);
+  ui.note.textContent = state.dead ? 'もう 1024 は作れません。「もどす」で 1 手もどそう' : (NOTES[state.level.no] || `「${state.level.name}」`);
 }
 function refreshHud() {
   if (!ui.tiles) return;
   ui.tiles.textContent = String(E.countTiles(state.grid));
   ui.moves.textContent = String(state.moves);
-  ui.undo.disabled = state.history.length === 0;
-  ui.reset.disabled = state.moves === 0;
+  ui.undo.disabled = state.cleared || state.history.length === 0;
+  ui.reset.disabled = state.cleared || state.moves === 0;
   boardEl.classList.toggle('dead', state.dead);
   setNote();
 }
