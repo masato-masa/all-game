@@ -84,6 +84,7 @@
   .cell.ok.sym { color: var(--ok-ink); }
   .cell.bad.blank { background: var(--bad-bg); color: var(--bad-ink); box-shadow: inset 0 0 0 2px #f2b6b1; }
   .cell.bad.sym { color: var(--bad-ink); }
+  .cell.dup.num { background: var(--bad-bg); color: var(--bad-ink); box-shadow: inset 0 0 0 2px #f2b6b1; }
   .cell.glow { animation: glow 0.6s var(--ease); }
   @keyframes glow { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
   .cell.hinted { animation: hinted 0.5s var(--ease) 0s 3; }
@@ -94,7 +95,7 @@
   /* ---- 数字パッド ---- */
   .pad {
     display: grid;
-    grid-template-columns: repeat(5, 1fr) 1.25fr;
+    grid-template-columns: repeat(5, 1fr);
     gap: 8px;
     width: min(100%, 400px);
   }
@@ -113,7 +114,13 @@
   }
   .key:active:not(:disabled) { transform: scale(0.92); background: var(--surface-2); }
   .key:disabled { opacity: 0.4; cursor: default; }
-  .key.erase { grid-column: 6; grid-row: 1 / span 2; height: auto; font-size: 15px; color: var(--pill-fg); background: var(--surface-2); }
+  .key.used { color: var(--muted); background: var(--surface-2); box-shadow: none; }
+  .key.erase { font-size: 15px; color: var(--pill-fg); background: var(--surface-2); }
+  /* ヒントの一言（数秒で消える） */
+  .note { min-height: 1.4em; margin: -4px 0 -6px; font-size: 13px; color: var(--muted); text-align: center; opacity: 0; transition: opacity 0.25s var(--ease); }
+  .note.on { opacity: 1; }
+  /* ホーム左上: ゲーム棚へもどる（右上の ? と設定と同じ高さ・同じ丸） */
+  .home-left { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); }
 
   /* ---- クリア演出（にゃんどくと同じ） ---- */
   .confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
@@ -155,7 +162,9 @@ const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.volume is CONFIG.volume.value
 const STEP = 1 / 60;            // simulation step in seconds
 const TITLE = 'すうじクロス';
-const CONTROLS = ['マスをタップして選ぶ', '数字パッドで入れる（2 けたは続けて押す）', 'キー: 0〜9・Backspace・矢印・Z でもどす・H でヒント'];
+const CONTROLS = ['マスをタップして選ぶ', '数字パッドで 1〜9 を入れる', 'キー: 1〜9・Backspace・矢印・Z でもどす・H でヒント'];
+// ゲーム棚（ホーム画面に追加したアプリ）の中で開くと、ブラウザの戻るが無い。ホームの左上から棚へ戻れるようにする
+const SHELF_URL = 'https://masato-masa.github.io/all-game/';
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 let seed;
 function rng() { // mulberry32。盤は puzzle.js がステージ番号から作るので、ここは紙吹雪の散り方だけ
@@ -253,9 +262,9 @@ let play = null; // { level, p, entries, sel, history, hints, won, wonAt, banner
 function startLevel(level) {
   closeAllSheets();
   const p = P.generate(level, CONFIG);
-  const entries = store.get('board.' + level, {}) || {};
+  const entries = store.get('board2.' + level, {}) || {};
   for (const k of Object.keys(entries)) if (!p.blanks.includes(k)) delete entries[k];
-  play = { level, p, entries, sel: null, history: [], hints: 0, won: false, wonAt: 0, bannerShown: false, lastAt: -9, lastCell: null, prev: statuses(p, entries) };
+  play = { level, p, entries, sel: null, history: [], hints: 0, won: false, wonAt: 0, bannerShown: false, lastAt: -9, lastCell: null, prev: statuses(p, entries), prevDups: P.duplicates(p, entries) };
   play.sel = p.blanks.find((k) => entries[k] === undefined) || p.blanks[0];
   scene = 'play';
   events.push({ type: 'start', level });
@@ -284,11 +293,10 @@ function setEntry(k, v, kind) {
 function inputDigit(d) {
   if (!play || play.won || !play.sel) return;
   const k = play.sel, cur = play.entries[k], now = clock.now();
-  let v = d;
-  // 同じマスに続けて押したら 2 けたにする（1 → 12）。間があいたら入れ直し。
-  if (cur !== undefined && play.lastCell === k && now - play.lastAt < tune.two_digit_window && cur < 10 && cur > 0) v = cur * 10 + d;
+  if (d < 1 || d > 9) return; // 数字は 1〜9 だけ
   play.lastAt = now; play.lastCell = k;
-  setEntry(k, v, 'digit');
+  if (cur === d) return;
+  setEntry(k, d, 'digit');
 }
 
 function erase() {
@@ -327,9 +335,26 @@ function hint() {
   play.sel = h.cell;
   play.lastCell = null;
   setEntry(h.cell, play.p.solution[h.cell], 'hint');
+  showNote(HINT_WHY[h.level] || '');
   const el = cellEl(h.cell);
   if (el) { el.classList.remove('hinted'); void el.offsetWidth; el.classList.add('hinted'); }
   events.push({ type: 'hint', cell: h.cell });
+}
+
+// ヒントで決めたマスが、どの考え方で決まったか
+const HINT_WHY = {
+  1: '式の数字が 2 つ分かっているので、計算で決まります',
+  2: '式に合う数と使っていない数をしぼると、ここはこれだけです',
+  3: 'ほかの数を仮に置くと、どこかの式が合わなくなります',
+};
+let noteTimer = 0;
+function showNote(text) { // 見た目だけの一言。数秒で消える
+  const el = document.getElementById('note');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('on', !!text);
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => el.classList.remove('on'), tune.hint_note * 1000);
 }
 
 function moveSel(dx, dy) {
@@ -355,22 +380,26 @@ function afterChange(kind, v) {
     if (s === 'bad' && play.prev[i] !== 'bad') newBad++;
   });
   play.prev = now;
+  const dups = P.duplicates(play.p, play.entries);
+  const newDup = dups.some((k) => !play.prevDups.includes(k));
+  play.prevDups = dups;
+  if (newDup) newBad++;
   const okCount = now.filter((s) => s === 'ok').length;
   if (kind === 'digit' || kind === 'hint') {
     if (newBad) sfx.bad();
     else if (newOk) sfx.ok(okCount);
     else if (kind === 'digit') sfx.digit(v);
   } else if (kind === 'erase') sfx.erase();
-  // 勝ち: □ が全部埋まって、式が全部成り立った
-  if (play.p.blanks.every((k) => play.entries[k] !== undefined) && now.every((s) => s === 'ok')) {
+  // 勝ち: □ が全部埋まって、式が全部成り立ち、同じ数字が 2 回出ていない
+  if (play.p.blanks.every((k) => play.entries[k] !== undefined) && now.every((s) => s === 'ok') && dups.length === 0) {
     play.won = true;
     play.wonAt = clock.now();
     cleared.add(play.level); store.set('cleared', [...cleared]);
     if (play.level + 1 > maxLevel) { maxLevel = play.level + 1; store.set('maxLevel', maxLevel); }
-    store.del('board.' + play.level);
+    store.del('board2.' + play.level);
     events.push({ type: 'won', level: play.level, hints: play.hints });
   } else {
-    store.set('board.' + play.level, play.entries);
+    store.set('board2.' + play.level, play.entries);
     // 入れたマスの式が全部成り立ったら、次の空きマスへ進める（指を動かす手間を減らす）
     if (kind === 'digit' && newOk && !newBad) {
       const next = play.p.blanks.find((k) => play.entries[k] === undefined);
@@ -398,6 +427,7 @@ function renderHome() {
   const started = maxLevel > 1 || cleared.size > 0;
   $app.className = 'app app-home';
   $app.innerHTML = `
+    <div class="home-left"><a class="icon-btn b-shelf" href="${SHELF_URL}" data-sfx="close" aria-label="ゲーム棚へもどる">${ICON.back}</a></div>
     <div class="home-top">
       <button type="button" class="icon-btn" data-sfx="open" data-act="help" aria-label="遊び方">${ICON.help}</button>
       <button type="button" class="icon-btn" data-sfx="open" data-act="settings" aria-label="設定">${ICON.gear}</button>
@@ -405,7 +435,7 @@ function renderHome() {
     <div class="home">
       <div class="home-art"><img class="home-cat-img" id="home-cat" src="${CAT.normal}" alt="" draggable="false"></div>
       <h1 class="home-title">${TITLE}</h1>
-      <p class="home-sub">交わる式をたどって、□ をうめよう</p>
+      <p class="home-sub">1〜9 を 1 回ずつ使って、式を全部そろえよう</p>
       <div class="home-buttons">
         <button class="home-btn primary" type="button" data-sfx="select" data-act="resume">${started ? `続きから<span class="home-btn-sub">ステージ ${maxLevel}</span>` : '始める'}</button>
         <button class="home-btn" type="button" data-sfx="open" data-act="levels">ステージを選ぶ</button>
@@ -441,7 +471,7 @@ function boardSize(p) {
 function renderPlay() {
   const { p, level } = play;
   const { cs } = boardSize(p);
-  const band = P.band(p.score, CONFIG);
+  const band = P.band(p);
   let cells = '';
   let numIdx = 0;
   for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
@@ -455,7 +485,7 @@ function renderPlay() {
       cells += `<div class="cell sym" data-k="${k}">${sym}</div>`;
     }
   }
-  const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => `<button class="key" type="button" data-sfx="off" data-d="${d}">${d}</button>`).join('');
+  const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `<button class="key" type="button" data-sfx="off" data-d="${d}">${d}</button>`).join('');
   $app.className = 'app';
   $app.style.setProperty('--cs', cs + 'px');
   $app.innerHTML = `
@@ -475,6 +505,7 @@ function renderPlay() {
     </header>
     <main class="play">
       <div class="board" id="board" style="grid-template-columns: repeat(${p.w}, var(--cs))">${cells}</div>
+      <p class="note" id="note" aria-live="polite"></p>
       <div class="pad">${keys}<button class="key erase" type="button" data-sfx="off" data-act="erase">けす</button></div>
       <footer class="footer">
         <button class="tool" type="button" data-sfx="off" data-act="undo" aria-label="ひとつ戻す">${ICON.undo}</button>
@@ -482,11 +513,6 @@ function renderPlay() {
         <button class="tool" type="button" data-sfx="off" data-act="hint" aria-label="ヒント">${ICON.hint}</button>
       </footer>
     </main>`;
-  // 数字パッドを 1〜5 / 6〜0 の 2 段に並べる（けすは右端で 2 段ぶん）
-  const pad = $app.querySelector('.pad');
-  const eraseBtn = pad.querySelector('.erase');
-  pad.prepend(...[...pad.querySelectorAll('.key[data-d]')]);
-  pad.appendChild(eraseBtn);
   updateBoard();
 }
 
@@ -504,8 +530,10 @@ function updateBoard() {
     if (st[i] === 'ok') all.forEach((k) => { cls[k] = cls[k] === 'bad' ? 'bad' : 'ok'; });
     if (st[i] === 'bad') all.forEach((k) => { cls[k] = 'bad'; });
   });
+  const dup = new Set(P.duplicates(p, entries));
   document.querySelectorAll('.cell[data-k]').forEach((el) => {
     const k = el.dataset.k;
+    el.classList.toggle('dup', dup.has(k));
     const blank = el.classList.contains('blank');
     if (blank) {
       const v = entries[k];
@@ -526,7 +554,11 @@ function updateBoard() {
   if (q('undo')) q('undo').disabled = play.won || play.history.length === 0;
   if (q('reset')) q('reset').disabled = play.won || Object.keys(entries).length === 0;
   if (q('hint')) q('hint').disabled = play.won;
-  $app.querySelectorAll('.key').forEach((b) => { b.disabled = play.won; });
+  const used = P.usedDigits(p, entries);
+  $app.querySelectorAll('.key').forEach((b) => {
+    b.disabled = play.won;
+    if (b.dataset.d) b.classList.toggle('used', used.has(Number(b.dataset.d)));
+  });
 }
 
 // ---- クリア ----
@@ -598,14 +630,16 @@ function openHelp() {
     <h2 class="sheet-title">遊び方</h2>
     <ul class="help-list">
       <li>縦と横の式が、交わるマスの数字を分け合っています。</li>
-      <li>□ に 1〜99 の数字を入れて、すべての式を成り立たせるとクリアです。</li>
+      <li>□ に 1〜9 の数字を入れて、すべての式を成り立たせるとクリアです。</li>
+      <li>同じ数字は盤全体で 1 回だけ。ステージ 2 からは 1〜9 を 1 つずつ全部使います。</li>
       <li>式は左から右、上から下に読みます。記号は 1 つの式に 1 つだけです。</li>
-      <li>答えはひとつだけ。□ がひとつしかない式から始めると、交わる式が次々に決まります。</li>
+      <li>答えはひとつだけ。計算だけでは決まらないところは、「□＋□＝3 なら 1 と 2」「8 が入れるのはここだけ」「ここを 4 にすると、あの式が合わない」と考えて絞りこみます。</li>
     </ul>
     <h3 class="sheet-subtitle">操作</h3>
     <ul class="help-list">
-      <li>□ をタップして選び、下の数字を押します。2 けたは続けて押します（1 → 2 で 12）。</li>
-      <li>「けす」で消せます。成り立った式は緑、埋まって間違っている式は赤になります。</li>
+      <li>□ をタップして選び、下の数字を押します。盤で使っている数字は、数字パッドで薄くなります。</li>
+      <li>「けす」で消せます。成り立った式は緑、埋まって間違っている式と、2 回出ている数字は赤になります。</li>
+      <li>仮に入れてみて、合わなければ「もどす」で戻せます。ヒントは次に決められるマスを 1 つ埋めて、理由を一言出します。</li>
     </ul>
     <button class="sheet-btn" type="button" data-sfx="close" data-act="close">閉じる</button>`);
 }
@@ -671,7 +705,7 @@ document.addEventListener('click', (e) => {
     case 'toggle-bgm': setBgm(!bgmOn); a.setAttribute('aria-checked', String(bgmOn)); break;
     case 'dev-jump': { const n = parseInt(document.getElementById('dev-level').value, 10); if (n >= 1) { if (n > maxLevel) { maxLevel = n; store.set('maxLevel', n); } startLevel(n); } break; }
     case 'dev-clear':
-      for (let i = 1; i <= maxLevel + 1; i++) store.del('board.' + i);
+      for (let i = 1; i <= maxLevel + 1; i++) store.del('board2.' + i);
       maxLevel = 1; cleared = new Set(); store.set('maxLevel', 1); store.set('cleared', []);
       document.getElementById('dev-status').textContent = 'きろくをけしました';
       if (scene === 'title') renderHome();

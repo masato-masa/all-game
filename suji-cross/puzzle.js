@@ -1,6 +1,6 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Question: 交わる数式をたどって埋める遊びは、ステージを重ねても楽しいか？
-// Date: 2026-12-13
+// Question: 交わる数式を、1〜9 を 1 回ずつのきまりで推理して埋める遊びは、ステージを重ねても楽しいか？
+// Date: 2026-12-13（iteration 1: 1〜9 を 1 回ずつ。design/quick-specs/suji-cross-logic-rule-2026-12-13.md）
 //
 // すうじクロスの盤づくり。DOM に触らない純粋なロジックで、ブラウザ（window.SujiPuzzle）と
 // Node（tools/audit.mjs）の両方から使う。
@@ -9,14 +9,20 @@
 // - 式は「a ○ b = c」の 5 マス。横（左→右）か縦（上→下）に置く。記号は 1 つだけ。
 // - 式の始まりは必ず偶数の座標。だから数字のマスは (偶数, 偶数) にしか来ず、
 //   縦と横の式が交わるのはいつも数字のマス。記号のマスが重なることはない。
-// - 入る数字は 1〜99（0 は使わない。0 があると「0×□=0」のように答えが決まらなくなる）。
-// - 交わりは木の形に育てる（輪にはしない）。そのうえで □ の選び方を
-//   「□ がひとつだけの式から順に解ける」ものに限る。各段で答えはひとつに決まるので、
-//   盤全体でも答えはひとつだけになる。tools/audit.mjs が総当たりでも確かめる。
+// - 数字はすべて 1〜9 の 1 けた。盤全体で同じ数字は 1 回だけ。ステージ 2 からは数字のマスが
+//   ちょうど 9 つなので、1〜9 を 1 つずつ全部使う。
+// - 答えはひとつだけ（count で総当たりして確かめる）。
+//
+// 難しさは「人が解くときに要る考え方」で測る（solve）。
+//   1 計算       式の数字が 2 つ分かっていれば、残りが決まる
+//   2 候補しぼり 式ごとに成り立つ数だけ残す・使った数を消す・その数が入れるのはここだけ
+//   3 仮置き     ある □ に候補を 1 つ置いて 1・2 を進め、矛盾したらその候補を消す
+// 3 までで解けない盤は作らない（当てずっぽうは要らない）。
 (function (root) {
   'use strict';
 
   const OPS = ['+', '-', '×', '÷'];
+  const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   function mulberry32(a) {
     return function () {
@@ -32,189 +38,334 @@
     return v && typeof v === 'object' ? v.value : v;
   }
 
-  /** ステージ番号 → そのステージの作り方。数字はすべて config.js から。 */
-  function settingsFor(level, C) {
-    const n = level - 1;
-    const ops = ['+'];
-    if (level >= val(C, 'minus_from')) ops.push('-');
-    if (level >= val(C, 'times_from')) ops.push('×');
-    if (level >= val(C, 'divide_from')) ops.push('÷');
-    const size = level <= val(C, 'small_board_until') ? 7 : 9;
-    const eqs = Math.min(
-      size === 7 ? 4 : val(C, 'eqs_max'),
-      Math.round(val(C, 'eqs_start') + n * val(C, 'eqs_per_stage')),
-    );
-    const maxRes = Math.min(99, Math.round(val(C, 'max_result_start') + n * val(C, 'max_result_per_stage')));
-    const maxFactor = Math.min(12, Math.round(val(C, 'max_factor_start') + n * val(C, 'max_factor_per_stage')));
-    return { level, size, eqs, ops, maxRes, maxFactor };
+  function shuffle(arr, rnd) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
   }
 
   function apply(op, a, b) {
     if (op === '+') return a + b;
     if (op === '-') return a - b;
     if (op === '×') return a * b;
-    if (b === 0 || a % b !== 0) return NaN;
+    if (!b || a % b !== 0) return NaN;
     return a / b;
   }
 
-  /** a ○ b = c の組を全部。範囲は 1〜99、かけ算・わり算の因数は 2 以上。 */
-  function triplesFor(op, s) {
-    const out = [];
-    if (op === '+') {
-      for (let a = 1; a < s.maxRes; a++) for (let b = 1; a + b <= s.maxRes; b++) out.push([a, b, a + b]);
-    } else if (op === '-') {
-      for (let a = 2; a <= s.maxRes; a++) for (let b = 1; b < a; b++) out.push([a, b, a - b]);
-    } else if (op === '×') {
-      for (let a = 2; a <= s.maxFactor; a++)
-        for (let b = 2; b <= s.maxFactor; b++) if (a * b <= 99) out.push([a, b, a * b]);
-    } else {
-      for (let b = 2; b <= s.maxFactor; b++)
-        for (let c = 2; c <= s.maxFactor; c++) if (b * c <= 99) out.push([b * c, b, c]);
-    }
-    return out;
+  /** a ○ b = c で、1 つだけ分からないときの値。 */
+  function solveFor(op, u, f) {
+    const [a, b, c] = f;
+    if (u === 2) return apply(op, a, b);
+    if (u === 0) return op === '+' ? c - b : op === '-' ? c + b : op === '×' ? c / b : c * b;
+    return op === '+' ? c - a : op === '-' ? a - c : op === '×' ? c / a : a / c;
+  }
+
+  /** ステージ番号 → そのステージの作り方。数字はすべて config.js から。 */
+  function settingsFor(level, C) {
+    const ops = ['+'];
+    if (level >= val(C, 'minus_from')) ops.push('-');
+    if (level >= val(C, 'times_from')) ops.push('×');
+    if (level >= val(C, 'divide_from')) ops.push('÷');
+    const tutorial = level < val(C, 'deduce_from');
+    const need = tutorial ? 1 : level < val(C, 'guess_from') ? 2 : 3; // 要る考え方の段
+    return {
+      level,
+      ops,
+      tutorial,
+      need,
+      size: tutorial ? 7 : 9,
+      cellsWanted: tutorial ? val(C, 'tutorial_cells') : 9,
+      eqsMin: tutorial ? 2 : val(C, 'eqs_min'),
+      eqsMax: tutorial ? 2 : val(C, 'eqs_max'),
+      target: targetGuesses(level, C),
+    };
+  }
+
+  /** そのステージで目指す仮置きの回数。最初は 1 回、だんだん増えて頭打ちになる。 */
+  function targetGuesses(level, C) {
+    const from = val(C, 'guess_from');
+    if (level < from) return 0;
+    const lo = val(C, 'guess_target_start'), hi = val(C, 'guess_target_max');
+    return lo + (hi - lo) * (1 - Math.exp(-(level - from) / val(C, 'guess_ramp')));
   }
 
   const key = (x, y) => x + ',' + y;
 
-  /** 式の 5 マスの座標。dir 0 = 横、1 = 縦。 */
-  function eqCells(x, y, dir) {
-    const out = [];
-    for (let k = 0; k < 5; k++) out.push(dir === 0 ? [x + k, y] : [x, y + k]);
-    return out;
-  }
+  /** 式の並べ方（数字はまだ入れない）。交わりは輪になってもよい。数字のマスは maxCells まで。 */
+  function layout(N, nEq, maxCells, rnd) {
+    const cells = new Map(); // key -> { kind: 'num'|'op'|'eq', dirs: [] }
+    const eqs = []; // { dir, nums: [key x3], at: [key x5] }
+    const numCount = () => [...cells.values()].filter((c) => c.kind === 'num').length;
 
-  /** 交わる式の木を育てて、数字を入れる。失敗したら null。 */
-  function grow(s, rnd) {
-    const N = s.size;
-    const cells = new Map(); // key -> { kind: 'num'|'op'|'eq', v, eqs: [index] }
-    const eqs = []; // { x, y, dir, op, nums: [key, key, key] }
-    const tripleCache = {};
-    const triples = (op) => (tripleCache[op] ||= triplesFor(op, s));
-    const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-    const opCount = { '+': 0, '-': 0, '×': 0, '÷': 0 };
-
-    function chooseOp() {
-      // まだ出ていない記号を少し優先する。新しい記号が入った面で、それが出ないと困る。
-      const w = s.ops.map((o) => 1 / (1 + opCount[o] * 1.5));
-      let r = rnd() * w.reduce((a, b) => a + b, 0);
-      for (let i = 0; i < s.ops.length; i++) if ((r -= w[i]) <= 0) return s.ops[i];
-      return s.ops[s.ops.length - 1];
-    }
-
-    function tryPlace(x, y, dir, fixed) {
-      const cs = eqCells(x, y, dir);
-      for (const [cx, cy] of cs) if (cx < 0 || cy < 0 || cx >= N || cy >= N) return false;
+    function fit(x, y, dir) {
+      const cs = [];
+      for (let k = 0; k < 5; k++) cs.push(dir ? [x, y + k] : [x + k, y]);
+      for (const [cx, cy] of cs) if (cx < 0 || cy < 0 || cx >= N || cy >= N) return null;
       // 同じ線の上で前後に何かがくっついていたら置かない（式がつながって読めてしまう）
-      const before = dir === 0 ? [x - 1, y] : [x, y - 1];
-      const after = dir === 0 ? [x + 5, y] : [x, y + 5];
-      if (cells.has(key(...before)) || cells.has(key(...after))) return false;
-      const fix = {};
+      const before = dir ? [x, y - 1] : [x - 1, y];
+      const after = dir ? [x, y + 5] : [x + 5, y];
+      if (cells.has(key(...before)) || cells.has(key(...after))) return null;
+      let shared = 0, fresh = 0;
       for (let k = 0; k < 5; k++) {
         const c = cells.get(key(...cs[k]));
-        if (!c) continue;
-        if (k % 2 === 1) return false; // 記号・＝のマスは空いていないといけない
-        if (c.kind !== 'num') return false;
-        // 同じ向きの式と重なるのはだめ
-        if (c.eqs.some((e) => eqs[e].dir === dir)) return false;
-        fix[k / 2] = c.v;
+        if (!c) {
+          if (k % 2 === 0) fresh++;
+          // 新しいマスの真横（式と直角の向き）に何かがあると、数字が並んで見えて読み違える
+          const [cx, cy] = cs[k];
+          const side = dir ? [[cx - 1, cy], [cx + 1, cy]] : [[cx, cy - 1], [cx, cy + 1]];
+          if (side.some((q) => cells.has(key(...q)))) return null;
+          continue;
+        }
+        if (k % 2 === 1 || c.kind !== 'num' || c.dirs.includes(dir)) return null;
+        shared++;
       }
-      // 交わりでない数字のマスの真横（式と直角の向き）に別の式がくっつくと、
-      // 数字が並んで見えて読み違える。空いていないと置かない。
-      for (let k = 0; k < 5; k += 2) {
-        if (cells.has(key(...cs[k]))) continue;
-        const [cx, cy] = cs[k];
-        const side = dir === 0 ? [[cx, cy - 1], [cx, cy + 1]] : [[cx - 1, cy], [cx + 1, cy]];
-        if (side.some((p) => cells.has(key(...p)))) return false;
-      }
-      for (const [k, v] of Object.entries(fixed || {})) fix[k] = v;
-      const fixedIdx = Object.keys(fix);
-      if (fixedIdx.length > 1 && eqs.length > 0) return false; // 木のまま育てる（輪は作らない）
-      // 数字を選ぶ
-      let op = chooseOp();
-      let cand = [];
-      for (let t = 0; t < s.ops.length && cand.length === 0; t++) {
-        cand = triples(op).filter((tr) => fixedIdx.every((i) => tr[i] === fix[i]));
-        if (cand.length === 0) op = s.ops[(s.ops.indexOf(op) + 1) % s.ops.length];
-      }
-      if (cand.length === 0) return false;
-      const tr = pick(cand);
-      const idx = eqs.length;
+      if (eqs.length && shared === 0) return null; // 盤はひとつながり
+      if (numCount() + fresh > maxCells) return null;
+      return cs;
+    }
+
+    function place(cs, dir) {
       const nums = [];
       for (let k = 0; k < 5; k++) {
         const kk = key(...cs[k]);
         if (k % 2 === 0) {
-          const c = cells.get(kk) || { kind: 'num', v: tr[k / 2], eqs: [] };
-          c.eqs.push(idx);
+          const c = cells.get(kk) || { kind: 'num', dirs: [] };
+          c.dirs.push(dir);
           cells.set(kk, c);
           nums.push(kk);
-        } else {
-          cells.set(kk, { kind: k === 1 ? 'op' : 'eq', v: k === 1 ? op : '=', eqs: [idx] });
-        }
+        } else cells.set(kk, { kind: k === 1 ? 'op' : 'eq', dirs: [dir] });
       }
-      eqs.push({ x, y, dir, op, nums });
-      opCount[op]++;
+      eqs.push({ dir, nums, at: cs.map((q) => key(...q)) });
+    }
+
+    const evens = [];
+    for (let v = 0; v < N; v += 2) evens.push(v);
+    for (let tries = 0; eqs.length < nEq && tries < 600; tries++) {
+      const dir = rnd() < 0.5 ? 0 : 1;
+      const x = evens[Math.floor(rnd() * evens.length)];
+      const y = evens[Math.floor(rnd() * evens.length)];
+      const cs = fit(x, y, dir);
+      if (cs) place(cs, dir);
+    }
+    if (eqs.length < nEq) return null;
+    const nums = [...cells.keys()].filter((k) => cells.get(k).kind === 'num');
+    return { cells, eqs, nums };
+  }
+
+  /** 数字の入れ方を 1 つ。どの式もちょうど 1 つの記号で成り立ち、1〜9 は 1 回ずつ。 */
+  function assign(L, ops, rnd) {
+    const nums = L.nums, n = nums.length;
+    const idx = Object.fromEntries(nums.map((k, i) => [k, i]));
+    const eqI = L.eqs.map((e) => e.nums.map((k) => idx[k]));
+    const v = new Array(n).fill(0), used = new Array(10).fill(false);
+    const order = shuffle([...Array(n).keys()], rnd);
+    let steps = 0;
+    const ok = () => {
+      for (const e of eqI) {
+        const [a, b, c] = e.map((i) => v[i]);
+        if (a && b && c && !ops.some((o) => apply(o, a, b) === c)) return false;
+      }
       return true;
-    }
+    };
+    const rec = (q) => {
+      if (++steps > 20000) return false;
+      if (q === n) return true;
+      const i = order[q];
+      for (const d of shuffle(DIGITS, rnd)) {
+        if (used[d]) continue;
+        v[i] = d; used[d] = true;
+        if (ok() && rec(q + 1)) return true;
+        used[d] = false; v[i] = 0;
+      }
+      return false;
+    };
+    if (!rec(0)) return null;
+    const eqOps = eqI.map((e) => {
+      const [a, b, c] = e.map((i) => v[i]);
+      return ops.filter((o) => apply(o, a, b) === c);
+    });
+    if (eqOps.some((x) => x.length !== 1)) return null;
+    return { sol: Object.fromEntries(nums.map((k, i) => [k, v[i]])), ops: eqOps.map((x) => x[0]) };
+  }
 
-    // 1 本目: 横向き。真ん中寄りの偶数の行に置く。
-    const rows = [];
-    for (let y = 0; y < N; y += 2) rows.push(y);
-    const y0 = pick(rows.slice(1, -1).length ? rows.slice(1, -1) : rows);
-    const xs = [];
-    for (let x = 0; x + 4 < N; x += 2) xs.push(x);
-    if (!tryPlace(pick(xs), y0, 0)) return null;
-
-    let tries = 0;
-    while (eqs.length < s.eqs && tries++ < 400) {
-      // 交わりが 1 本だけの数字のマスから、直角に式を伸ばす
-      const free = [...cells.entries()].filter(([, c]) => c.kind === 'num' && c.eqs.length === 1);
-      if (free.length === 0) break;
-      const [kk, c] = pick(free);
-      const [cx, cy] = kk.split(',').map(Number);
-      const dir = 1 - eqs[c.eqs[0]].dir;
-      const p = pick([0, 2, 4]);
-      const sx = dir === 0 ? cx - p : cx;
-      const sy = dir === 1 ? cy - p : cy;
-      tryPlace(sx, sy, dir);
-    }
-    if (eqs.length < s.eqs) return null;
-    return { cells, eqs };
+  /** 答えの数（limit で打ち切り）。p は { nums, eqs:[{op, nums}] }、givens は { key: 数字 }。 */
+  function count(p, givens, limit = 2) {
+    const nums = p.nums, n = nums.length;
+    const idx = Object.fromEntries(nums.map((k, i) => [k, i]));
+    const eqI = p.eqs.map((e) => e.nums.map((k) => idx[k]));
+    const v = nums.map((k) => givens[k] || 0), used = new Array(10).fill(false);
+    for (const d of v) if (d) { if (used[d]) return 0; used[d] = true; }
+    const free = [...Array(n).keys()].filter((i) => !v[i]);
+    let cnt = 0;
+    const ok = () => {
+      for (let j = 0; j < eqI.length; j++) {
+        const [a, b, c] = eqI[j].map((i) => v[i]);
+        if (a && b && c && apply(p.eqs[j].op, a, b) !== c) return false;
+      }
+      return true;
+    };
+    const rec = (q) => {
+      if (cnt >= limit) return;
+      if (q === free.length) { cnt++; return; }
+      const i = free[q];
+      for (let d = 1; d <= 9; d++) {
+        if (used[d]) continue;
+        v[i] = d; used[d] = true;
+        if (ok()) rec(q + 1);
+        used[d] = false; v[i] = 0;
+      }
+    };
+    if (!ok()) return 0;
+    rec(0);
+    return cnt;
   }
 
   /**
-   * □ がひとつだけの式から順に埋めていく解き方。known は分かっているマスの集合。
-   * 返り値: solved（全部埋まったか）・waves（何段で解けたか）・order（埋めた順）。
+   * 人の手順をまねて解く。known は { key: 数字 }（分かっているマス）。
+   * maxLevel までの考え方だけを使う。返り値:
+   *   solved, lv（[, 計算, 候補しぼり, 仮置き] の回数）, maxLv, steps（[{ cell, v, level }] 決まった順）
    */
-  function chainSolve(eqs, known) {
-    const k = new Set(known);
-    let waves = 0;
-    const order = [];
-    for (;;) {
-      const now = [];
-      for (const e of eqs) {
-        const unknown = e.nums.filter((n) => !k.has(n));
-        if (unknown.length === 1 && !now.includes(unknown[0])) now.push(unknown[0]);
-      }
-      if (now.length === 0) break;
-      waves++;
-      for (const n of now) {
-        k.add(n);
-        order.push(n);
+  function solve(p, known, maxLevel = 3) {
+    const nums = p.nums;
+    const all = nums.length === 9; // 1〜9 を全部使う盤だけ「その数が入れるのはここだけ」が使える
+    const X0 = {};
+    for (const k of nums) X0[k] = known[k] ? [known[k]] : DIGITS.slice();
+    const fixedV = (X, k) => (X[k].length === 1 ? X[k][0] : 0);
+    const clone = (X) => Object.fromEntries(nums.map((k) => [k, X[k].slice()]));
+
+    function dropUsed(X) {
+      for (const k of nums) {
+        if (X[k].length !== 1) continue;
+        const d = X[k][0];
+        for (const m of nums) if (m !== k && X[m].includes(d)) X[m] = X[m].filter((x) => x !== d);
       }
     }
-    return { known: k, waves, order };
+    function broken(X) {
+      if (nums.some((k) => X[k].length === 0)) return true;
+      const f = nums.map((k) => fixedV(X, k)).filter((x) => x);
+      if (new Set(f).size !== f.length) return true;
+      for (const e of p.eqs) {
+        const v = e.nums.map((k) => fixedV(X, k));
+        if (v.every((x) => x) && apply(e.op, v[0], v[1]) !== v[2]) return true;
+      }
+      return false;
+    }
+    /** 計算で 1 マス決める。決めたマス・'bad'・null。 */
+    function arith(X) {
+      for (const e of p.eqs) {
+        const f = e.nums.map((k) => fixedV(X, k));
+        const unk = [0, 1, 2].filter((i) => !f[i]);
+        if (unk.length !== 1) continue;
+        const u = unk[0], x = solveFor(e.op, u, f), k = e.nums[u];
+        if (!X[k].includes(x)) { X[k] = []; return 'bad'; }
+        X[k] = [x];
+        return k;
+      }
+      return null;
+    }
+    /** 式ごとに、成り立つ組がある候補だけ残す。何か消えたら true。 */
+    function narrow(X) {
+      let changed = false;
+      for (const e of p.eqs) {
+        const [ka, kb, kc] = e.nums;
+        const sup = [new Set(), new Set(), new Set()];
+        for (const a of X[ka]) for (const b of X[kb]) {
+          if (a === b) continue;
+          const c = apply(e.op, a, b);
+          if (c === a || c === b || !X[kc].includes(c)) continue;
+          sup[0].add(a); sup[1].add(b); sup[2].add(c);
+        }
+        e.nums.forEach((k, i) => {
+          const nc = X[k].filter((x) => sup[i].has(x));
+          if (nc.length < X[k].length) { X[k] = nc; changed = true; }
+        });
+      }
+      return changed;
+    }
+    /** 1〜9 を全部使う盤で、入れる場所が 1 つしかない数を決める。 */
+    function onlyPlace(X) {
+      if (!all) return null;
+      for (const d of DIGITS) {
+        const ks = nums.filter((k) => X[k].includes(d));
+        if (ks.length === 1 && X[ks[0]].length > 1) { X[ks[0]] = [d]; return ks[0]; }
+      }
+      return null;
+    }
+    /** 1・2 だけで行けるところまで。矛盾したら false。 */
+    function propagate(X) {
+      for (let g = 0; g < 200; g++) {
+        dropUsed(X);
+        if (broken(X)) return false;
+        const a = arith(X);
+        if (a === 'bad') return false;
+        if (a) continue;
+        if (narrow(X) || onlyPlace(X)) continue;
+        return !broken(X);
+      }
+      return !broken(X);
+    }
+
+    const lv = [0, 0, 0, 0];
+    const steps = [];
+    let maxLv = 0;
+    const note = (before, level) => {
+      for (const k of nums) {
+        if (X0[k].length === 1 && before[k].length > 1) steps.push({ cell: k, v: X0[k][0], level });
+      }
+    };
+    for (let guard = 0; guard < 300; guard++) {
+      dropUsed(X0);
+      if (broken(X0)) return { solved: false, lv, maxLv, steps, contradiction: true };
+      if (nums.every((k) => X0[k].length === 1)) return { solved: true, lv, maxLv: Math.max(1, maxLv), steps };
+      const before = clone(X0);
+      const a = arith(X0);
+      if (a === 'bad') return { solved: false, lv, maxLv, steps, contradiction: true };
+      if (a) { lv[1]++; maxLv = Math.max(maxLv, 1); note(before, 1); continue; }
+      if (maxLevel < 2) break;
+      while (narrow(X0) || onlyPlace(X0)) dropUsed(X0);
+      if (nums.some((k) => X0[k].length === 1 && before[k].length > 1)) {
+        lv[2]++; maxLv = Math.max(maxLv, 2); note(before, 2); continue;
+      }
+      if (maxLevel < 3) break;
+      // 仮置き: 候補の少ないマスから試す
+      let cut = false;
+      const order = nums.filter((k) => X0[k].length > 1).sort((x, y) => X0[x].length - X0[y].length);
+      for (const k of order) {
+        for (const d of X0[k]) {
+          const T = clone(X0);
+          T[k] = [d];
+          if (!propagate(T)) { X0[k] = X0[k].filter((x) => x !== d); cut = true; break; }
+        }
+        if (cut) break;
+      }
+      if (!cut) break;
+      lv[3]++; maxLv = 3;
+      note(before, 3);
+    }
+    return { solved: false, lv, maxLv, steps, stuck: true };
   }
 
-  /** そのステージで目指す難しさの点。最初はやさしく、だんだん上がって頭打ちになる。 */
-  function targetScore(level, C) {
-    const lo = val(C, 'target_start'), hi = val(C, 'target_max');
-    return lo + (hi - lo) * (1 - Math.exp(-(level - 1) / val(C, 'target_ramp')));
+  /** 解き方の記録から肉球（1〜5）。 */
+  function pawsFor(r, C) {
+    if (r.maxLv <= 1) return 1;
+    if (r.maxLv === 2) return 2;
+    const g = r.lv[3];
+    return g >= val(C, 'paw5_at') ? 5 : g >= val(C, 'paw4_at') ? 4 : 3;
   }
 
-  /** 木と □ の選び方 1 通りから、盤の候補を作る。 */
-  function candidate(g, rnd) {
+  function byPos(a, b) {
+    const [ax, ay] = a.split(',').map(Number);
+    const [bx, by] = b.split(',').map(Number);
+    return ay - by || ax - bx;
+  }
+
+  /** 盤を絵にする形へ（左上を 0,0 に詰める）。 */
+  function finish(L, A, givens, r, C) {
     let minX = 99, minY = 99, maxX = 0, maxY = 0;
-    for (const kk of g.cells.keys()) {
+    for (const kk of L.cells.keys()) {
       const [x, y] = kk.split(',').map(Number);
       minX = Math.min(minX, x); minY = Math.min(minY, y);
       maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
@@ -224,49 +375,68 @@
       return key(x - minX, y - minY);
     };
     const cells = {};
-    for (const [kk, c] of g.cells) cells[remap(kk)] = { kind: c.kind, v: c.v };
-    const eqs = g.eqs.map((e) => ({ dir: e.dir, op: e.op, nums: e.nums.map(remap) }));
-    const nums = Object.keys(cells).filter((kk) => cells[kk].kind === 'num');
-
-    // □ は式の本数まで（□ がひとつだけの式から順に解ける形では、これが最大）。
-    // □ の無い式が残らないように、□ の無い式のマスから先に試す。
-    const order = nums.slice();
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(rnd() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-    const hidden = new Set();
-    const tryHide = (n) => {
-      if (hidden.has(n) || hidden.size >= eqs.length) return;
-      hidden.add(n);
-      const givens = nums.filter((m) => !hidden.has(m));
-      if (chainSolve(eqs, givens).known.size !== nums.length) hidden.delete(n);
-    };
-    for (const e of eqs) {
-      if (e.nums.some((n) => hidden.has(n))) continue;
-      for (const n of order) if (e.nums.includes(n)) { tryHide(n); if (hidden.has(n)) break; }
-    }
-    for (const n of order) tryHide(n);
-    if (eqs.some((e) => !e.nums.some((n) => hidden.has(n)))) return null;
-
-    const givens = nums.filter((m) => !hidden.has(m));
-    const chain = chainSolve(eqs, givens);
-    if (chain.known.size !== nums.length) return null;
-    const starts = eqs.filter((e) => e.nums.filter((n) => hidden.has(n)).length === 1).length;
-    const hard = eqs.filter((e) => e.op === '×' || e.op === '÷').length;
-    // 難しさの点。□ の数・解ける段数（連鎖の長さ）・入口の少なさ・かけ算わり算の数。
-    const score = hidden.size * 3 + chain.waves * 9 + hard * 3 + Math.max(0, eqs.length - starts) * 4;
+    L.eqs.forEach((e, i) => {
+      e.at.forEach((kk, j) => {
+        const v = j % 2 === 0 ? A.sol[kk] : j === 1 ? A.ops[i] : '=';
+        cells[remap(kk)] = { kind: j % 2 === 0 ? 'num' : j === 1 ? 'op' : 'eq', v };
+      });
+    });
+    const eqs = L.eqs.map((e, i) => ({ dir: e.dir, op: A.ops[i], nums: e.nums.map(remap) }));
     return {
       w: maxX - minX + 1,
       h: maxY - minY + 1,
       cells,
       eqs,
-      blanks: [...hidden].sort(byPos),
-      solution: Object.fromEntries(nums.map((n) => [n, cells[n].v])),
-      waves: chain.waves,
-      starts,
-      score,
+      nums: L.nums.map(remap).sort(byPos),
+      blanks: L.nums.filter((k) => !givens[k]).map(remap).sort(byPos),
+      solution: Object.fromEntries(L.nums.map((k) => [remap(k), A.sol[k]])),
+      lv: r.lv,
+      maxLv: r.maxLv,
+      guesses: r.lv[3],
+      paws: pawsFor(r, C),
+      score: r.lv[3] * 10 + r.lv[2] * 3 + r.lv[1],
     };
+  }
+
+  /** 1 つの並べ方と数字から、条件に合う □ の選び方を何通りか作る。 */
+  function candidates(L, A, s, rnd) {
+    const p = { nums: L.nums, eqs: L.eqs.map((e, i) => ({ op: A.ops[i], nums: e.nums })) };
+    const out = [];
+    const order = shuffle(L.nums, rnd);
+    if (s.tutorial) {
+      // 練習面: 計算だけで解ける範囲で □ を増やす（式の本数まで）
+      const g = { ...A.sol };
+      let hidden = 0;
+      for (const k of order) {
+        if (hidden >= L.eqs.length) break;
+        const v = g[k];
+        delete g[k];
+        if (solve(p, g, 1).solved && count(p, g) === 1) hidden++;
+        else g[k] = v;
+      }
+      const r = solve(p, g, 1);
+      if (r.solved && hidden >= 2) out.push({ givens: g, r });
+      return out;
+    }
+    // 答えがひとつのまま、ヒントの数字を減らせるだけ減らす
+    const g = { ...A.sol };
+    for (const k of order) {
+      const v = g[k];
+      delete g[k];
+      if (count(p, g) !== 1) g[k] = v;
+    }
+    // そこから 1 つずつ戻して、やさしめの面も作る
+    const back = shuffle(L.nums.filter((k) => !g[k]), rnd);
+    const cur = { ...g };
+    for (let i = 0; i <= Math.min(3, back.length - 3); i++) {
+      if (i > 0) cur[back[i - 1]] = A.sol[back[i - 1]];
+      const r = solve(p, cur, 3);
+      if (!r.solved) continue;
+      if (r.maxLv < s.need) continue; // 要る考え方に届かない（計算だけで解ける など）
+      if (s.need === 2 && r.maxLv > 2) continue; // ステージ 2 は仮置きなしで
+      out.push({ givens: { ...cur }, r });
+    }
+    return out;
   }
 
   /** 盤を 1 つ作る。レベルから決まる（同じレベルなら同じ盤）。 */
@@ -274,57 +444,86 @@
     const s = settingsFor(level, C);
     const seed = (val(C, 'seed') * 100003 + level * 7919) | 0;
     const rnd = mulberry32(seed);
-    const target = targetScore(level, C);
-    let best = null, layouts = 0;
-    for (let attempt = 0; attempt < 400 && layouts < val(C, 'layouts_tried'); attempt++) {
-      const g = grow(attempt < 250 ? s : { ...s, eqs: Math.max(2, s.eqs - 1) }, rnd);
-      if (!g) continue;
-      layouts++;
-      for (let i = 0; i < 6; i++) {
-        const c = candidate(g, rnd);
-        if (c && (!best || Math.abs(c.score - target) < Math.abs(best.score - target))) best = c;
+    const target = s.need === 3
+      ? Math.max(val(C, 'guess_target_start'), s.target + (rnd() - 0.5) * val(C, 'guess_jitter'))
+      : 0;
+    let best = null, bestErr = Infinity, tried = 0;
+    for (let attempt = 0; attempt < 800 && tried < val(C, 'layouts_tried'); attempt++) {
+      const nEq = s.eqsMin + Math.floor(rnd() * (s.eqsMax - s.eqsMin + 1));
+      const L = layout(s.size, nEq, s.cellsWanted, rnd);
+      if (!L || L.nums.length !== s.cellsWanted) continue;
+      const A = assign(L, s.ops, rnd);
+      if (!A) continue;
+      tried++;
+      for (const c of candidates(L, A, s, rnd)) {
+        // 仮置きの面は目標の回数に近いもの。それ以外はヒントの数字が少ないもの。
+        let err = s.need === 3 ? Math.abs(c.r.lv[3] - target) : Object.keys(c.givens).length;
+        // かけ算・わり算が使えるステージでは、どちらかが入った盤を少し優先する（いつも＋−だけにしない）
+        if (s.ops.length > 2 && !A.ops.some((o) => o === '×' || o === '÷')) err += 0.6;
+        if (err < bestErr) { bestErr = err; best = finish(L, A, c.givens, c.r, C); }
       }
+      if (best && s.need === 3 && bestErr < 0.5) break;
+      if (best && s.need < 3 && tried >= 4) break;
     }
     if (!best) throw new Error('盤が作れなかった: level ' + level);
     return { level, target, settings: s, ...best };
   }
 
-  function byPos(a, b) {
-    const [ax, ay] = a.split(',').map(Number);
-    const [bx, by] = b.split(',').map(Number);
-    return ay - by || ax - bx;
+  /** マスの今の数字（決まっている数字か、入れた数字）。 */
+  function cellValue(p, n, entries) {
+    return p.blanks.includes(n) ? entries[n] : p.cells[n].v;
   }
 
   /** 式の今の状態。'open'（空きあり）・'ok'（成り立つ）・'bad'（埋まっていて成り立たない）。 */
   function eqStatus(p, e, entries) {
-    const v = e.nums.map((n) => (p.blanks.includes(n) ? entries[n] : p.cells[n].v));
+    const v = e.nums.map((n) => cellValue(p, n, entries));
     if (v.some((x) => x === undefined || x === null || x === '')) return 'open';
     return apply(e.op, v[0], v[1]) === v[2] ? 'ok' : 'bad';
   }
 
-  /** ヒント: 今の盤で「論理で決められる」□ をひとつ選ぶ。間違って入っている数字は知らないものとして扱う。 */
-  function hintCell(p, entries) {
-    const known = Object.keys(p.solution).filter(
-      (n) => !p.blanks.includes(n) || entries[n] === p.solution[n],
-    );
-    const k = new Set(known);
-    for (const e of p.eqs) {
-      const unknown = e.nums.filter((n) => !k.has(n));
-      if (unknown.length === 1) return { cell: unknown[0], eq: p.eqs.indexOf(e) };
+  /** 同じ数字が 2 か所以上にあるマス。 */
+  function duplicates(p, entries) {
+    const seen = {};
+    for (const n of p.nums) {
+      const v = cellValue(p, n, entries);
+      if (!v) continue;
+      (seen[v] ||= []).push(n);
     }
+    return Object.values(seen).filter((a) => a.length > 1).flat();
+  }
+
+  /** 盤で使っている数字。 */
+  function usedDigits(p, entries) {
+    const out = new Set();
+    for (const n of p.nums) { const v = cellValue(p, n, entries); if (v) out.add(v); }
+    return out;
+  }
+
+  /**
+   * ヒント: 今の盤で次に決められる □ をひとつ。間違って入っている数字は知らないものとして扱う。
+   * level は決め手になった考え方（1 計算・2 候補しぼり・3 仮置き）。
+   */
+  function hintCell(p, entries) {
+    const known = {};
+    for (const n of p.nums) {
+      if (!p.blanks.includes(n) || entries[n] === p.solution[n]) known[n] = p.solution[n];
+    }
+    const r = solve({ nums: p.nums, eqs: p.eqs }, known, 3);
+    const st = r.steps.find((x) => p.blanks.includes(x.cell) && entries[x.cell] !== p.solution[x.cell]);
+    if (st) return { cell: st.cell, level: st.level };
     const left = p.blanks.find((n) => entries[n] !== p.solution[n]);
-    return left ? { cell: left, eq: -1 } : null;
+    return left ? { cell: left, level: 0 } : null;
   }
 
-  /** 難易度の肉球（1〜5）。 */
-  function band(score, C) {
-    const t = [val(C, 'paw2_at'), val(C, 'paw3_at'), val(C, 'paw4_at'), val(C, 'paw5_at')];
-    let b = 1;
-    for (const x of t) if (score >= x) b++;
-    return b;
+  /** 難易度の肉球（1〜5）。盤を作ったときに決めてある。 */
+  function band(p) {
+    return p.paws;
   }
 
-  const api = { OPS, generate, targetScore, settingsFor, eqStatus, hintCell, chainSolve, apply, band, mulberry32 };
+  const api = {
+    OPS, generate, settingsFor, targetGuesses, eqStatus, duplicates, usedDigits, hintCell,
+    solve, count, apply, band, mulberry32,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SujiPuzzle = api;
 })(typeof window !== 'undefined' ? window : globalThis);
