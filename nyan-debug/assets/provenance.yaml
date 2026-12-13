@@ -1,0 +1,65 @@
+# Where each file in assets/ and vendor/ came from, one entry per file. The field names are the
+# provenance record's, so the entries carry over when the game grows.
+# - path: assets/hit.wav      # relative to this game's folder
+#   origin: ai                # ai | bought | cc0 | you | outsourced | template | plugin | licensed | code | unknown
+#   tool: "what made or fetched it: the generator, or the script for code"
+#   model: "the model ID, when a model made it or an AI wrote its code"
+#   source: {vendor: "who made or sold it", product: "its name", url: "where from"}   # a download
+#   licence: {id: CC0-1.0}    # a download: the SPDX id where one exists
+#   date: 2026-01-31
+#   ships: true               # false for a file only the build uses
+#   placeholder: true         # until it is replaced; leave the line out otherwise
+- path: assets/cats/blink.png
+  origin: you
+  tool: "ChatGPT image generation, sliced by nyandoku scripts/slice-cats.mjs"
+  source: {vendor: "masato-masa", product: "にゃんどく public/cats", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/cats/happy.png
+  origin: you
+  tool: "ChatGPT image generation, sliced by nyandoku scripts/slice-cats.mjs"
+  source: {vendor: "masato-masa", product: "にゃんどく public/cats", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/cats/normal.png
+  origin: you
+  tool: "ChatGPT image generation, sliced by nyandoku scripts/slice-cats.mjs"
+  source: {vendor: "masato-masa", product: "にゃんどく public/cats", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/cats/sad.png
+  origin: you
+  tool: "ChatGPT image generation, sliced by nyandoku scripts/slice-cats.mjs"
+  source: {vendor: "masato-masa", product: "にゃんどく public/cats", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/cat.wav
+  origin: you
+  source: {vendor: "masato-masa", product: "にゃんどく src/assets/sfx", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/conflict.wav
+  origin: you
+  source: {vendor: "masato-masa", product: "にゃんどく src/assets/sfx", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/cross.wav
+  origin: you
+  source: {vendor: "masato-masa", product: "にゃんどく src/assets/sfx", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/win.wav
+  origin: you
+  source: {vendor: "masato-masa", product: "にゃんどく src/assets/sfx", url: "https://github.com/masato-masa/nyandoku"}
+  date: 2026-12-13
+  ships: true
+- path: assets/css/chrome.css
+  origin: you
+  source: {vendor: "masato-masa", product: "shared-ui (パズルゲーム共通UI、にゃんどく基準)", url: "https://github.com/masato-masa/shared-ui"}
+  date: 2026-12-13
+  ships: true
+- path: assets/css/tokens.css
+  origin: you
+  source: {vendor: "masato-masa", product: "shared-ui (パズルゲーム共通UI、にゃんどく基準)", url: "https://github.com/masato-masa/shared-ui"}
+  date: 2026-12-13
+  ships: true
