@@ -1,0 +1,17 @@
+# Where each file in assets/ and vendor/ came from, one entry per file. The field names are the
+# provenance record's, so the entries carry over when the game grows.
+# - path: assets/hit.wav      # relative to this game's folder
+#   origin: ai                # ai | bought | cc0 | you | outsourced | template | plugin | licensed | code | unknown
+#   tool: "what made or fetched it: the generator, or the script for code"
+#   model: "the model ID, when a model made it or an AI wrote its code"
+#   source: {vendor: "who made or sold it", product: "its name", url: "where from"}   # a download
+#   licence: {id: CC0-1.0}    # a download: the SPDX id where one exists
+#   date: 2026-01-31
+#   ships: true               # false for a file only the build uses
+#   placeholder: true         # until it is replaced; leave the line out otherwise
+
+# 仮の絵と音（いまは assets/ にファイルはない）。どれもコードの中で描く・鳴らすので、ファイルの行はない。
+# 本番の絵と音は /art-bible → /asset-spec → ChatGPT で生成して assets/ に置き、ここに1ファイル1行で書く。
+# - 盤面・積み木・紙の箱・戦車・弾・地雷・煙: index.html の draw* 関数（origin: code、placeholder: true）
+# - 効果音（ポン・コン・ドカン・カタカタ・地雷のピッ・マリンバの短い曲）: index.html の SFX（Web Audio、origin: code、placeholder: true）
+# - BGM: なし
