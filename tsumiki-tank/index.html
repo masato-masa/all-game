@@ -636,7 +636,11 @@ const scenes = {
     draw() { drawWorld(); drawTitle(); },
   },
   howto: {
-    update() { if (pressed('Enter') || pressed('Escape')) goScene('title'); },
+    update() {
+      if (pressed('Enter') || pressed('Escape')) goScene('title');
+      if (pressed('ArrowRight')) howPage = Math.min(2, howPage + 1);
+      if (pressed('ArrowLeft')) howPage = Math.max(0, howPage - 1);
+    },
     draw() { drawWorld(); drawHowto(); },
   },
   intro: {
@@ -940,14 +944,14 @@ function drawHUD() {
   text(`ステージ ${run.stage + 1}`, 74, y, 30, '#fff3dc', 'left', 900);
   // enemies: one small tank per enemy of the stage, broken ones faded
   const es = STAGES[run.stage].join('').replace(/[^a-g]/g, '');
-  const n = es.length, gap = Math.min(46, 300 / Math.max(1, n)), x0 = W / 2 + 40 - (n - 1) * gap / 2;
+  const n = es.length, gap = Math.min(46, 250 / Math.max(1, n)), x0 = W / 2 + 10 - (n - 1) * gap / 2;
   for (let i = 0; i < n; i++) {
     ctx.globalAlpha = run.dead.has(i) ? 0.25 : 1;
     drawTank(x0 + i * gap, y, 0, 0, KINDS[es[i]].color, 34);
   }
   ctx.globalAlpha = 1;
-  drawTank(W - 150, y, 0, 0, PLAYER_COL, 32, { player: true });
-  text(`×${run.lives}`, W - 126, y + 2, 28, '#fff3dc', 'left', 900);
+  drawTank(W - 196, y, 0, 0, PLAYER_COL, 32, { player: true });
+  text(`×${run.lives}`, W - 172, y + 2, 28, '#fff3dc', 'left', 900);
   if (scene === 'play') { // pause button
     const p = PAUSE_BTN();
     ctx.fillStyle = '#5b3a22'; ctx.beginPath(); ctx.arc(p.x, p.y + 3, p.r, 0, TAU); ctx.fill();
