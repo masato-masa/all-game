@@ -83,6 +83,7 @@
   .icon { width: 32px; height: 32px; border-radius: 9px; background: #f2ead9; font-weight: 700; }
   .startbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); background: linear-gradient(rgba(243,234,216,0), var(--bg) 35%); display: flex; justify-content: center; }
   .startbar .btn { min-width: 220px; font-size: 20px; }
+  .shelf { position: fixed; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); text-decoration: none; display: inline-block; z-index: 5; }
   #hud { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 10px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 50vw; }
   .modal { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(45, 42, 38, .35); padding: 16px; }
   .sheet { background: var(--card); border-radius: 20px; padding: 18px; width: min(460px, 100%); text-align: center; border: 3px solid var(--line); }
@@ -100,6 +101,8 @@
 <script src="config.js"></script>
 <script src="sim.js"></script>
 <script>
+// ゲーム棚（all-game）の中で開くと、スマホのホーム画面アプリではブラウザの戻るが出ない。だから自前で棚へ戻る道を置く。
+const SHELF_URL = 'https://masato-masa.github.io/all-game/';
 'use strict';
 // ---- Built to be checked: the fixed step, the clock, rng, window.game and the play and
 // figures scenes stay as the starter had them. The match itself lives in sim.js.
@@ -549,7 +552,8 @@ function renderUI() {
   if (!state) return;
   let h = '';
   if (scene === 'title') h = `<div class="screen" id="title"><h1>${TITLE}</h1><p>パーツと作戦を組んで、あとは見守るだけ</p>
-      <button class="btn" data-act="toSelect">はじめる</button><div class="keys">${CONTROLS.map(esc).join('<br>')}</div></div>`;
+      <button class="btn" data-act="toSelect">はじめる</button><div class="keys">${CONTROLS.map(esc).join('<br>')}</div></div>
+      <a class="btn sub small shelf" href="${SHELF_URL}">← ゲーム棚へ</a>`;
   else if (scene === 'select') h = selectHTML();
   else if (scene === 'garage') h = garageHTML();
   else if (scene === 'play' || scene === 'pause') h = `<div id="hud">
