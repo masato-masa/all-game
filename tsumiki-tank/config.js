@@ -45,14 +45,14 @@ window.CONFIG = {
 // fan = bells per shot spread in a fan, ring = every ringCd seconds a ring of bells, hp = hits it takes
 // coat = how it is painted. speed and bullet in cells per second, cd seconds between shots.
 window.KINDS = {
-  a: { name: 'ねぼすけ', mode: 'sleep', coat: 'sleepy', color: '#cfc8bf', speed: 0, turret: 1.6, bullet: 2.8, bounces: 1, shots: 1, cd: 2.3, aim: 'direct', wakeR: 4.5, dozeAfter: 6, hp: 1, note: 'ねている。ちかづくと おきる' },
-  b: { name: 'しまねこ', mode: 'patrol', coat: 'tabby', color: '#8e9097', speed: 1.3, turret: 3.0, bullet: 3.8, bounces: 0, shots: 1, cd: 1.3, aim: 'ahead', hp: 1, note: 'いったり きたり。まえだけ うつ' },
-  c: { name: 'みけねこ', mode: 'keep', coat: 'calico', color: '#fbf4e6', speed: 0.9, want: 5, turret: 1.8, bullet: 3.0, bounces: 1, shots: 3, cd: 2.8, fan: 3, aim: 'seek', hp: 1, note: '3つの すずを おうぎに うつ' },
+  a: { name: 'ねぼすけ', mode: 'sleep', coat: 'sleepy', color: '#cfc8bf', speed: 0, turret: 1.6, bullet: 2.8, bounces: 1, shots: 1, cd: 2.3, aim: 'direct', wakeR: 4.5, dozeAfter: 6, hp: 1, note: 'ねている。ちかいと おきる' },
+  b: { name: 'しまねこ', mode: 'patrol', coat: 'tabby', color: '#8e9097', speed: 1.3, turret: 3.0, bullet: 3.8, bounces: 0, shots: 1, cd: 1.3, aim: 'ahead', hp: 1, note: 'いったり きたりして うつ' },
+  c: { name: 'みけねこ', mode: 'keep', coat: 'calico', color: '#fbf4e6', speed: 0.9, want: 5, turret: 1.8, bullet: 3.0, bounces: 1, shots: 3, cd: 2.8, fan: 3, aim: 'seek', hp: 1, note: '3つ おうぎに うつ' },
   d: { name: 'ふわねこ', mode: 'keep', coat: 'fluffy', color: '#f2e2c4', speed: 0.7, want: 3.5, turret: 1.6, bullet: 3.0, bounces: 1, shots: 1, cd: 2.2, aim: 'seek', hp: 2, rad: 0.42, note: 'けが ふわふわ。2回 あてる' },
-  e: { name: 'はちわれ', mode: 'hop', coat: 'tuxedo', color: '#2f2b2a', speed: 0, turret: 3.2, bullet: 3.4, bounces: 1, shots: 2, cd: 0.35, aim: 'direct', hopWait: 1.6, hopDist: 2.4, burst: 2, hp: 1, note: 'ぴょんと とんで きて うつ' },
+  e: { name: 'はちわれ', mode: 'hop', coat: 'tuxedo', color: '#2f2b2a', speed: 0, turret: 3.2, bullet: 3.4, bounces: 1, shots: 2, cd: 0.35, aim: 'direct', hopWait: 1.6, hopDist: 2.4, burst: 2, hp: 1, note: 'ぴょんと とんで くる' },
   f: { name: 'シャムねこ', mode: 'still', coat: 'siamese', color: '#efe3cc', speed: 0, turret: 2.0, bullet: 5.2, bounces: 2, shots: 1, cd: 2.0, aim: 'bank', hp: 1, note: '岩で はね返して ねらう' },
   g: { name: 'こねこ', mode: 'keep', coat: 'kitten', color: '#e2b98a', speed: 2.4, want: 3, turret: 2.2, bullet: 2.8, bounces: 0, shots: 1, cd: 3.2, aim: 'seek', dodge: 0.5, hp: 1, rad: 0.27, note: 'ちいさくて すばしっこい' },
-  B: { name: 'おやぶん', mode: 'keep', coat: 'boss', color: '#c9692b', speed: 0.55, want: 5, turret: 1.4, bullet: 3.0, bounces: 1, shots: 12, cd: 1.7, aim: 'direct', ring: 8, ringCd: 4.6, hp: 6, rad: 0.62, note: 'ぐるりと すずを ばらまく' },
+  B: { name: 'おやぶん', mode: 'keep', coat: 'boss', color: '#c9692b', speed: 0.55, want: 5, turret: 1.4, bullet: 3.0, bounces: 1, shots: 12, cd: 1.7, aim: 'direct', ring: 8, ringCd: 4.6, hp: 6, rad: 0.62, note: 'すずを ぐるりと まく' },
 };
 
 // Areas: three meadows, six stages each. The last stage of each area has おやぶん; beating it gives a life.
