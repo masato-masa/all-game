@@ -155,7 +155,8 @@ function toGame(e) {
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
 }
 const MINE_BTN = () => ({ x: W - 96, y: (stripTop + stripBot) / 2, r: Math.min(58, (stripBot - stripTop) / 2 - 4) });
-const PAUSE_BTN = () => ({ x: W - 50, y: topPad + 50, r: 30 });
+const PAUSE_BTN = () => ({ x: W - 50, y: topPad + 50, r: 34 }); // with inCircle's +10 the hit area is 88 units (about 47 pt)
+const HIT_MIN = 82; // 82 logical units ≈ 44 pt on a 390 pt wide phone
 const inCircle = (p, c, extra = 10) => Math.hypot(p.x - c.x, p.y - c.y) <= c.r + extra;
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault(); startAudio();
@@ -256,7 +257,7 @@ function sfx(n) { if (!audio || muted) return; try { SFX[n](); } catch (_) {} }
 
 // ---- Game state ------------------------------------------------------------------------
 let scene, sceneT = 0, state, run, howPage = 0, pressedBtn = null, hudPop = 0, minePop = 0, cardPop = { id: '', t: 0 };
-const easeBack = t => { t = Math.min(1, Math.max(0, t)); const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
+const easeBack = t => { t = Math.min(1, Math.max(0, t)); if (REDUCED) return 1 - (1 - t) ** 3; const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
 const easeOut = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const SAVE_KEY = 'tsumiki-tank-v1';
 function loadSave() {
@@ -272,6 +273,8 @@ function loadSave() {
 }
 function save(d) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (_) {} }
 let saved = loadSave();
+const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (REDUCED && saved.calm === undefined) saved.calm = true; // the phone asks for less motion: start with no shake
 if (params.has('screws')) saved.screws = Number(params.get('screws')) || 0; // check hook: a garage with money
 // ---- Garage parts: what the player's tank is built from ------------------------------------
 const part = slot => PARTS[slot].find(q => q.id === saved.equip[slot]) || PARTS[slot][0];
@@ -879,7 +882,7 @@ function sceneButtons() {
 }
 function uiTap(p) {
   if (sceneT < 0.25) return;
-  for (const b of sceneButtons()) if (Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.y - b.y) <= b.h / 2) {
+  for (const b of sceneButtons()) if (Math.abs(p.x - b.x) <= Math.max(b.w, HIT_MIN) / 2 && Math.abs(p.y - b.y) <= Math.max(b.h, HIT_MIN) / 2) { // never smaller than 44 pt
     pressedBtn = { x: b.x, y: b.y, scene, until: sceneT + 0.12 }; sfx('ui'); b.act(); return;
   }
   if (scene === 'intro') { goScene('play'); return; }
@@ -1195,6 +1198,17 @@ function drawButton(b, i = 0) {
   drawButtonFace(b);
   ctx.restore();
 }
+function drawChips(list, cx, cy) {
+  // stats as separate chips instead of a dotted line
+  ctx.font = `700 22px ${FONT}`;
+  const ws = list.map(t => ctx.measureText(t).width + 28), gap = 10, tot = ws.reduce((a, b) => a + b, 0) + gap * (list.length - 1);
+  let x = cx - tot / 2;
+  list.forEach((t, i) => {
+    ctx.fillStyle = 'rgba(40,20,8,0.35)'; rrect(x, cy - 19, ws[i], 38, 19); ctx.fill();
+    text(t, x + ws[i] / 2, cy + 1, 22, '#fff3dc', 'center', 700);
+    x += ws[i] + gap;
+  });
+}
 function drawButtonFace(b) {
   const x = b.x - b.w / 2, y = b.y - b.h / 2;
   ctx.fillStyle = '#5b3a22'; rrect(x, y + 6, b.w, b.h, 22); ctx.fill();
@@ -1275,7 +1289,7 @@ function drawGarage() {
   drawPlaque(W / 2, topPad + 205, 420, 200);
   drawTank(W / 2, topPad + 211, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.7, PLAYER_COL, 150, { player: true, look: looks(), rat: 0.6, t: sceneT, treadPh: sceneT * 30 });
   const ps = pstat();
-  text(`弾 ${ps.shots}発・はね返り ${ps.bounces}回・じらい ${ps.mines}こ${ps.armor ? '・よろい' : ''}`, W / 2, topPad + 340, 22, '#fff3dc', 'center', 800);
+  drawChips([`弾 ${ps.shots}発`, `はね返り ${ps.bounces}回`, `じらい ${ps.mines}こ`].concat(ps.armor ? ['よろい'] : []), W / 2, topPad + 340);
   // the slot's parts
   for (const c of garageCards()) {
     const { q, slot } = c, own = saved.owned[slot].includes(q.id), on = saved.equip[slot] === q.id;
@@ -1290,7 +1304,7 @@ function drawGarage() {
     drawTank(x + 66, c.y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 76, { player: true, look: looks({ [slot]: q }) });
     ctx.globalAlpha = 1;
     text(q.name, x + 124, c.y - 20, 30, INK, 'left', 900);
-    text(q.note, x + 124, c.y + 22, 21, '#6b4226', 'left', 800);
+    text(q.note, x + 124, c.y + 22, 21, '#6b4226', 'left', 700);
     const tag = on ? 'つけてる' : own ? 'つける' : `${q.price}`;
     const tx = x + c.w - 74, can = own || saved.screws >= q.price;
     ctx.fillStyle = on ? PLAYER_COL : can ? '#8a5a32' : '#c9b79a'; rrect(tx - 58, c.y - 24, 116, 48, 24); ctx.fill();
@@ -1334,7 +1348,7 @@ function drawClear() {
   ctx.restore();
   // screws count up, then the bonus line
   const n = Math.round(state.got * easeOut((sceneT - 0.3) / 0.5));
-  if (sceneT > 0.25) {
+  if (sceneT > 0.25 && state.got > 0) {
     drawScrewIcon(W / 2 - 92, top + 186, 22);
     text(`ねじ +${n}`, W / 2 - 60, top + 188, 38, INK, 'left', 900);
   }
@@ -1391,7 +1405,7 @@ function tick() {
 }
 function drawFrame() {
   scenes[scene].draw();
-  const show = scene === 'title' || scene === 'howto' || scene === 'pause' || scene === 'over' || scene === 'results' || scene === 'garage';
+  const show = scene === 'title' || scene === 'pause' || scene === 'over' || scene === 'results'; // garage and how-to have their own back at the bottom
   shelfEl.style.display = show ? 'flex' : 'none';
 }
 function frame() { tick(); requestAnimationFrame(frame); }
