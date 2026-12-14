@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
-<!-- Question: 縦持ちのiPhoneで、片手の移動とタップ射撃と「ぴょん」だけで、草原の ねこタンクの すず合戦が気持ちよく遊べるか -->
+<!-- Question: 縦持ちのiPhoneで、片手の移動とタップ射撃だけで、草原の ねこタンクの すず合戦が気持ちよく遊べるか -->
 <!-- Date: 2026-12-15 -->
 <html lang="ja">
 <head>
@@ -31,12 +31,12 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=dd8f45b"></script>
+<script src="config.js?v=e5c09cd"></script>
 <script>
 'use strict';
 // ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
 // pounce over streams until every rival cat tank gives up. Portrait phone: a finger that slides
-// anywhere drives, a tap fires a bell at the tapped spot, the round button bottom right pounces (ぴょん).
+// anywhere drives, a tap fires a bell at the tapped spot.
 // Art and sound here are temporary (drawn and synthesized in code) until generated assets come.
 
 // ---- Built to be checked ----------------------------------------------------------------
@@ -50,9 +50,8 @@ const TITLE = 'ねこタンク';
 const CONTROLS = [ // shown on the how-to page
   ['がめんの どこでも', 'おして ずらす', 'その むきへ はしる'],
   ['がめんの どこでも', 'ポンと タップ', 'その ばしょへ うつ'],
-  ['みぎしたの ボタン', 'タップ', 'ぴょんと とぶ'],
 ];
-const KEYS_LINE = 'パソコン: 矢印/WASD はしる ・ クリック うつ ・ スペース ちかくの てきへ うつ ・ X ぴょん ・ P 一時停止 ・ M 消音';
+const KEYS_LINE = 'パソコン: 矢印/WASD はしる ・ クリック うつ ・ スペース ちかくの てきへ うつ ・ P 一時停止 ・ M 消音';
 const STICK_SHOW = 0.5; // how strongly the drive ring shows on the board while a finger slides
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap';
@@ -72,7 +71,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function angDiff(a, b) { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
 
 // ---- Board geometry ----------------------------------------------------------------------
-const COLS = 13, ROWS = 17;
+const COLS = 11, ROWS = 15;
 let C = 52, FX = 22;                     // one cell is C logical px; board left. Both set by fit()
 let FY = 110, topPad = 0, botPad = 0, stripTop = 1000, stripBot = 1270;
 const SX = x => FX + x * C, SY = y => FY + y * C;
@@ -149,12 +148,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sce
 const ptrs = new Map();   // pointerId -> {role:'wait'|'stick'|'btn', sx, sy, ox, oy, x, y}
 const SLIDE = 16;         // logical px a finger must slide before it drives instead of fires
 const fireReq = [];       // taps on the board waiting for the step, in logical px
-let jumpReq = false, mouseAim = null;
+let mouseAim = null;
 function toGame(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
 }
-const JUMP_BTN = () => ({ x: W - 96, y: (stripTop + stripBot) / 2, r: Math.min(58, (stripBot - stripTop) / 2 - 4) });
 const PAUSE_BTN = () => ({ x: W - 50, y: topPad + 50, r: 34 }); // with inCircle's +10 the hit area is 88 units (about 47 pt)
 const HIT_MIN = 82; // 82 logical units ≈ 44 pt on a 390 pt wide phone
 const inCircle = (p, c, extra = 10) => Math.hypot(p.x - c.x, p.y - c.y) <= c.r + extra;
@@ -164,7 +162,6 @@ canvas.addEventListener('pointerdown', e => {
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   if (scene !== 'play') { uiTap(p); return; }
   if (inCircle(p, PAUSE_BTN())) { sfx('ui'); goScene('pause'); return; }
-  if (inCircle(p, JUMP_BTN())) { jumpReq = true; ptrs.set(e.pointerId, { role: 'btn' }); return; }
   const driving = [...ptrs.values()].some(v => v.role === 'stick');
   if (driving) { fireReq.push({ x: p.x, y: p.y }); ptrs.set(e.pointerId, { role: 'btn' }); return; } // second finger: shoot now
   ptrs.set(e.pointerId, { role: 'wait', sx: p.x, sy: p.y, ox: p.x, oy: p.y, x: p.x, y: p.y });
@@ -243,8 +240,7 @@ const SFX = {
   cut() { noise(0.25, 0.22, 'bandpass', 2200, 900, 0, 1.2); osc('triangle', 700, 400, 0.12, 0.08); },
   boom() { noise(0.35, 0.32, 'lowpass', 1400, 200); osc('sine', 780, 420, 0.18, 0.16, 0.05); osc('sine', 980, 620, 0.2, 0.12, 0.12); }, // ぽふん and a small mew
   hurt() { noise(0.12, 0.2, 'lowpass', 1800, 600); osc('sine', 900, 700, 0.1, 0.12); },
-  jump() { osc('sine', 320, 820, 0.16, 0.16); noise(0.06, 0.06, 'highpass', 3000, 3000); },
-  land() { noise(0.06, 0.14, 'lowpass', 900, 300); },
+  dash() { noise(0.12, 0.1, 'bandpass', 900, 2400); },
   wake() { osc('sine', 600, 1100, 0.2, 0.14); },
   clack() { noise(0.018, 0.05, 'bandpass', 1500, 1300, 0, 3); },
   clackSoft() { noise(0.015, 0.025, 'bandpass', 1300, 1100, 0, 3); },
@@ -260,7 +256,7 @@ const SFX = {
 function sfx(n) { if (!audio || muted) return; try { SFX[n](); } catch (_) {} }
 
 // ---- Game state ------------------------------------------------------------------------
-let scene, sceneT = 0, state, run, howPage = 0, howFrom = 'title', pressedBtn = null, hudPop = 0, jumpPop = 0, cardPop = { id: '', t: 0 };
+let scene, sceneT = 0, state, run, howPage = 0, howFrom = 'title', pressedBtn = null, hudPop = 0, cardPop = { id: '', t: 0 };
 const easeBack = t => { t = Math.min(1, Math.max(0, t)); if (REDUCED) return 1 - (1 - t) ** 3; const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
 const easeOut = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const SAVE_KEY = 'neko-tank-v1'; // new save: the parts and stages are new
@@ -284,16 +280,15 @@ if (params.has('fish')) saved.fish = Number(params.get('fish')) || 0; // check h
 // ---- Garage parts: what the player's tank is built from ------------------------------------
 const part = slot => PARTS[slot].find(q => q.id === saved.equip[slot]) || PARTS[slot][0];
 function pstat() {
-  const g = part('gun'), b = part('body'), x = part('extra');
+  const g = part('gun'), b = part('body');
   return {
     shots: g.shots ?? tune.player_shots, fire_cd: g.fire_cd ?? tune.player_fire_cd,
     bullet_speed: g.bullet_speed ?? tune.player_bullet_speed, bounces: g.bounces ?? tune.player_bounces,
     speed: b.speed ?? tune.player_speed, turn: b.turn ?? tune.player_turn, armor: b.armor ?? 0, big: !!g.big,
-    jump_dist: x.jump_dist ?? tune.jump_dist, jump_cd: x.jump_cd ?? tune.jump_cd,
   };
 }
-const looks = (over = {}) => ({ gun: (over.gun || part('gun')).look, body: (over.body || part('body')).look, extra: (over.extra || part('extra')).look });
-function goScene(s) { scene = s; sceneT = 0; ptrs.clear(); fireReq.length = 0; jumpReq = false; }
+const looks = (over = {}) => ({ gun: (over.gun || part('gun')).look, body: (over.body || part('body')).look });
+function goScene(s) { scene = s; sceneT = 0; ptrs.clear(); fireReq.length = 0; }
 
 function newRun(stage = 0) {
   seed = Number(params.get('seed')) || CONFIG.seed;
@@ -310,7 +305,7 @@ function makeTank(team, kindKey, x, y, idx) {
     rad: k && k.rad ? k.rad : tune.tank_radius, hp: k ? k.hp || 1 : 1, hurtT: 0, jump: null, jumpCd: 0,
     moving: 0, rat: 0, treadPh: 0, treadAcc: 0, recoil: 0, sx: x, sy: y,
     ai: { t: rng() * 3, path: null, repath: 0, aimT: Math.PI / 2, sweep: 0, scan: 0, check: 0, stuckT: 0.8, lx: x, ly: y, dodgeRoll: 0, rollT: 0,
-      awake: !(k && k.mode === 'sleep'), seenT: 0, dir: 1, axis: null, hopT: k && k.hopWait ? k.hopWait * (0.6 + 0.5 * rng()) : 0, burst: 0, ringT: k && k.ring ? k.ringCd * 0.6 : 0 } };
+      awake: !(k && k.mode === 'sleep'), seenT: 0, dir: 1, axis: null, hopT: k && k.hopWait ? k.hopWait * (0.6 + 0.5 * rng()) : 0, burst: 0, dashT: 0, ringT: k && k.ring ? k.ringCd * 0.6 : 0 } };
 }
 function loadStage(i) {
   const rows = STAGES[i], grid = [], tanks = [];
@@ -327,7 +322,7 @@ function loadStage(i) {
   if (player) { player.armor = pstat().armor; player.inv = 0; player.look = looks(); }
   const grassHp = grid.map(row => row.map(v => v === 2 ? tune.grass_hp : 0));
   state = { t: 0, grid, grassHp, tanks, player, bullets: [], parts: [], marks: [], scorch: [], shake: 0, fish: [], got: 0,
-    deadT: null, clearT: null, clackT: 0, eClackT: 0, hintMoved: i > 0, hintFired: i > 0, hintJumped: i !== 6, enemyTotal: eIdx,
+    deadT: null, clearT: null, clackT: 0, eClackT: 0, hintMoved: i > 0, hintFired: i > 0, hintStream: i !== 6, enemyTotal: eIdx,
     score: run.kills, gained: '' };
   if (i + 1 > saved.best) { saved.best = i + 1; save(saved); }
 }
@@ -425,34 +420,6 @@ function ringShot(t) { // おやぶん: bells all the way round
   for (let i = 0; i < n; i++) spawnBell(t, t.ta + i / n * TAU, t.k.bullet * 0.85, 0, false);
   t.recoil = 1; sfx('rocket'); events.push({ kind: 'ring' });
 }
-// ぴょん: a pounce along a line. The tank leaves the ground, bells fly under it, it lands where there is room.
-// It can sail over grass and streams, never over a rock.
-function jumpSpot(t, ang, dist) {
-  const n = Math.ceil(dist / 0.1);
-  let best = null;
-  for (let i = 1; i <= n; i++) {
-    const d = dist * i / n, x = t.x + Math.cos(ang) * d, y = t.y + Math.sin(ang) * d;
-    if (cellAt(Math.floor(x), Math.floor(y)) === 1) break; // a rock in the way: no further
-    if (!circleHitsGrid(x, y, t.rad) && !state.tanks.some(o => o !== t && o.alive && Math.hypot(o.x - x, o.y - y) < t.rad + o.rad)) best = { x, y, d };
-  }
-  return best && best.d >= 0.6 ? best : null;
-}
-function startJump(t, ang, dist) {
-  if (t.jump || t.jumpCd > 0) return false;
-  const to = jumpSpot(t, ang, dist);
-  if (!to) { if (t.team === 'p') { sfx('nope'); events.push({ kind: 'nojump' }); } return false; }
-  t.jump = { x0: t.x, y0: t.y, x1: to.x, y1: to.y, t: 0, T: tune.jump_time * (0.7 + 0.3 * to.d / dist) };
-  t.a = ang; t.jumpCd = t.team === 'p' ? pstat().jump_cd : 99;
-  sfx('jump'); events.push({ kind: 'jump', team: t.team });
-  return true;
-}
-function updateJump(t, dt) {
-  const j = t.jump; if (!j) return;
-  j.t += dt;
-  const u = Math.min(1, j.t / j.T);
-  t.x = lerp(j.x0, j.x1, u); t.y = lerp(j.y0, j.y1, u);
-  if (u >= 1) { t.jump = null; sfx('land'); puff(t.x, t.y, 5, 0.2, '#eef6dc'); events.push({ kind: 'land', team: t.team }); }
-}
 const jumpHeight = t => t.jump ? Math.sin(Math.PI * Math.min(1, t.jump.t / t.jump.T)) : 0;
 // ---- Feedback: one call per event, sized by tier, so every hit stays in proportion (game-feel)
 const TIERS = { small: { trauma: 0.15, stop: 0 }, medium: { trauma: 0.4, stop: 0.05 }, large: { trauma: 0.8, stop: 0.12 } };
@@ -545,7 +512,7 @@ function bounceFx(b) { sfx('bounce'); state.parts.push({ kind: 'spark', x: b.x, 
 function breakBullet(b) { b.dead = true; sfx('pop'); puff(b.x, b.y, 4, 0.1, '#ffffff'); }
 
 // ---- Cat minds ---------------------------------------------------------------------------
-// Each kind acts in its own way (KINDS.mode): sleep, patrol, keep, hop, still. Firing only ever happens
+// Each kind acts in its own way (KINDS.mode): sleep, patrol, keep, dash, still. Firing only ever happens
 // when a simulated bell along the turret would reach the player first, so a cat never rings its friends on purpose.
 function pathHits(t, ang, bounces) {
   const br = tune.bullet_radius, st = 0.13;
@@ -628,7 +595,6 @@ function freeRun(c, r, dc, dr) { let n = 0; while (!solidTank(c + dc * (n + 1), 
 function updateEnemy(e, dt) {
   const k = e.k, ai = e.ai, p = state.player;
   ai.t += dt; e.hurtT = Math.max(0, e.hurtT - dt);
-  if (e.jump) { updateJump(e, dt); if (!e.jump) { e.jumpCd = 0; ai.burst = k.burst || 0; e.cd = 0.25; } return; }
   const dP = p.alive ? Math.hypot(p.x - e.x, p.y - e.y) : 99;
   // waking and dozing
   if (k.mode === 'sleep') {
@@ -661,17 +627,25 @@ function updateEnemy(e, dt) {
         if (ai.path.length) v = { x: ai.path[0].x - e.x, y: ai.path[0].y - e.y };
       }
     }
-  } else if (k.mode === 'hop' && p.alive && state.t > 1.2) {
-    ai.hopT -= dt;
-    if (ai.hopT <= 0 && ai.burst <= 0) {
-      ai.hopT = k.hopWait * (0.8 + 0.4 * rng());
-      const toP = angTo(e, p), want = clamp(dP - 2.4, 0, k.hopDist);
-      const tries = want > 0.7 ? [toP, toP + 0.6, toP - 0.6] : [toP + Math.PI / 2, toP - Math.PI / 2];
-      for (const a of tries) if (startJump(e, a, want > 0.7 ? want : 1.6)) break;
-      if (e.jump) return;
+  } else if (k.mode === 'dash' && p.alive && state.t > 1.2) {
+    if (ai.dashT > 0) { // a quick run along the ground; streams, rocks and grass stop it like any tank
+      ai.dashT -= dt;
+      if (ai.path && ai.path.length) {
+        const n = ai.path[0];
+        if (Math.hypot(n.x - e.x, n.y - e.y) < 0.14) ai.path.shift();
+        if (ai.path.length) v = { x: ai.path[0].x - e.x, y: ai.path[0].y - e.y };
+      }
+      if (!v || ai.dashT <= 0) { ai.dashT = 0; ai.burst = k.burst || 0; e.cd = 0.2; v = null; }
+    } else if (ai.burst <= 0) {
+      ai.hopT -= dt;
+      if (ai.hopT <= 0) {
+        ai.hopT = k.hopWait * (0.8 + 0.4 * rng());
+        planPath(e);
+        if (ai.path && ai.path.length) { ai.path = ai.path.slice(0, k.hopDist); ai.dashT = 1.2; sfx('dash'); events.push({ kind: 'dash' }); }
+      }
     }
   }
-  if (v) driveTank(e, v.x, v.y, 1, k.speed, 5.5, dt); else e.moving = 0;
+  if (v) driveTank(e, v.x, v.y, 1, ai.dashT > 0 ? k.dashSpeed : k.speed, ai.dashT > 0 ? 10 : 5.5, dt); else e.moving = 0;
   if (k.speed > 0) {
     ai.stuckT -= dt;
     if (ai.stuckT <= 0) {
@@ -692,10 +666,10 @@ function updateEnemy(e, dt) {
   e.ta += clamp(angDiff(ai.aimT, e.ta), -k.turret * dt, k.turret * dt);
   e.cd -= dt; ai.check -= dt;
   if (k.ring && p.alive && state.t > 1.5) { ai.ringT -= dt; if (ai.ringT <= 0) { ai.ringT = k.ringCd; ringShot(e); } }
-  const canFire = k.mode !== 'hop' || ai.burst > 0;
+  const canFire = k.mode !== 'dash' || ai.burst > 0;
   if (canFire && p.alive && state.t > 1.2 && e.cd <= 0 && ai.check <= 0) {
     ai.check = 0.08;
-    if (pathHits(e, e.ta, k.bounces) === 'player' && tryFire(e) && k.mode === 'hop') { ai.burst--; if (ai.burst <= 0) e.cd = 0.6; }
+    if (pathHits(e, e.ta, k.bounces) === 'player' && tryFire(e) && k.mode === 'dash') { ai.burst--; if (ai.burst <= 0) e.cd = 0.6; }
   }
 }
 
@@ -802,7 +776,7 @@ const scenes = {
       if (p.alive) {
         const v = stickVec();
         const ps = pstat();
-        const moved = p.jump ? 0 : driveTank(p, v.x, v.y, v.m, ps.speed, ps.turn, dt);
+        const moved = driveTank(p, v.x, v.y, v.m, ps.speed, ps.turn, dt);
         if (v.m > 0.1) s.hintMoved = true;
         let aim = null;
         if (mouseAim && mouseAim.y < stripTop) aim = mouseAim;
@@ -815,18 +789,11 @@ const scenes = {
           if (best) p.ta = angTo(p, best);
           tryFire(p);
         }
-        p.jumpCd = Math.max(0, p.jumpCd - dt);
-        if (jumpReq || pressed('KeyX')) {
-          jumpPop = 1;
-          const ang = v.m > 0.1 ? Math.atan2(v.y, v.x) : p.a; // the way the finger drives, or the way the body faces
-          if (startJump(p, ang, ps.jump_dist)) s.hintJumped = true;
-        }
-        if (p.jump) updateJump(p, dt);
         s.clackT -= dt * (0.5 + p.moving);
         if (p.moving > 0 && !p.jump && s.clackT <= 0) { s.clackT = 0.11; sfx('clack'); }
         void moved;
       }
-      fireReq.length = 0; jumpReq = false;
+      fireReq.length = 0;
       let anyMoving = false;
       for (const e of s.tanks) if (e.team === 'e' && e.alive) { updateEnemy(e, dt); if (e.moving > 0) anyMoving = true; }
       s.eClackT -= dt; if (anyMoving && s.eClackT <= 0) { s.eClackT = 0.16; sfx('clackSoft'); }
@@ -851,8 +818,8 @@ const scenes = {
     update(dt) {
       state.t += dt;
       if (pressed('Escape') || pressed('Enter')) closeGarage();
-      if (pressed('ArrowRight')) garage.tab = (garage.tab + 1) % 3;
-      if (pressed('ArrowLeft')) garage.tab = (garage.tab + 2) % 3;
+      if (pressed('ArrowRight')) garage.tab = (garage.tab + 1) % SLOTS.length;
+      if (pressed('ArrowLeft')) garage.tab = (garage.tab + SLOTS.length - 1) % SLOTS.length;
     },
     draw() { drawBackdrop(); dim(); drawGarage(); drawButtons(); },
   },
@@ -867,7 +834,7 @@ const scenes = {
 };
 function startGame(stage) { newRun(stage); startStage(); }
 // ---- Garage: spend にぼし on parts, then put them on -------------------------------------------
-const SLOTS = [['gun', 'すず'], ['body', 'あし'], ['extra', 'ぴょん']];
+const SLOTS = [['gun', 'すず'], ['body', 'あし']];
 const garage = { tab: 0, from: 'title', msg: '', msgT: 0 };
 function openGarage(from) { garage.from = from; garage.msg = ''; goScene('garage'); }
 function closeGarage() {
@@ -916,7 +883,7 @@ function sceneButtons() {
     ];
   }
   if (scene === 'garage') {
-    const b = SLOTS.map(([slot, name], i) => ({ x: cx + (i - 1) * 214, y: topPad + 410, w: 200, h: 72, label: name, act: () => { garage.tab = i; }, main: garage.tab === i, small: true }));
+    const b = SLOTS.map(([slot, name], i) => ({ x: cx + (i - (SLOTS.length - 1) / 2) * 214, y: topPad + 410, w: 200, h: 72, label: name, act: () => { garage.tab = i; }, main: garage.tab === i, small: true }));
     for (const c of garageCards()) b.push({ ...c, card: true, act: () => tapPart(c) });
     b.push({ x: cx, y: H - botPad - 80, w: 360, h: 84, label: garage.from === 'clear' ? 'つぎの ステージへ' : 'もどる', act: closeGarage, main: garage.from === 'clear' });
     return b;
@@ -1286,7 +1253,7 @@ function drawFishIcon(x, y, r) { // にぼし: a small dried sardine
   ctx.fillStyle = '#20262b'; ctx.beginPath(); ctx.arc(x - r * 0.68, y - r * 0.08, r * 0.12, 0, TAU); ctx.fill();
 }
 function drawTray() {
-  // the bottom bar: にぼし on the left, the ぴょん button on the right. The whole screen drives and shoots.
+  // the bottom bar: にぼし on the left. The whole screen drives and shoots.
   const my = (stripTop + stripBot) / 2;
   const pk = 1 + 0.35 * hudPop * hudPop;
   ctx.save(); ctx.translate(58, my); ctx.scale(pk, pk); drawFishIcon(0, 0, 18); ctx.restore();
@@ -1302,16 +1269,6 @@ function drawTray() {
     ctx.fillStyle = shade(PLAYER_COL, 0.4); ctx.beginPath(); ctx.arc(stick.ox + dx * kk - 8, stick.oy + dy * kk - 8, 9, 0, TAU); ctx.fill();
     ctx.globalAlpha = 1;
   }
-  // the ぴょん button: a paw; the ring fills back while the pounce recharges
-  const b = JUMP_BTN(), p = state.player, cdMax = pstat().jump_cd, cd = p ? p.jumpCd : 0, ready = cd <= 0 && !(p && p.jump);
-  const ms = b.r / 58 * (1 - 0.12 * Math.sin(Math.min(1, 1 - jumpPop) * Math.PI) * (jumpPop > 0 ? 1 : 0));
-  ctx.fillStyle = LEAF; ctx.beginPath(); ctx.arc(b.x, b.y + 5, b.r, 0, TAU); ctx.fill();
-  ctx.fillStyle = ready ? CREAM : '#d8d2b8'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
-  if (!ready && cd > 0) { ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(b.x, b.y, b.r - 5, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - cd / cdMax)); ctx.stroke(); }
-  ctx.fillStyle = ready ? PLAYER_COL : '#b8a98a';
-  ctx.beginPath(); ctx.ellipse(b.x, b.y - 4 * ms, 15 * ms, 12 * ms, 0, 0, TAU); ctx.fill();
-  for (const [dx, dy] of [[-15, -20], [-5, -27], [6, -27], [16, -20]]) { ctx.beginPath(); ctx.arc(b.x + dx * ms, b.y + dy * ms, 5.5 * ms, 0, TAU); ctx.fill(); }
-  text('ぴょん', b.x, b.y + 28 * ms, 23 * Math.max(0.85, ms), OLIVE, 'center', 900);
 }
 function drawHints() {
   const s = state;
@@ -1321,7 +1278,7 @@ function drawHints() {
     if (!s.hintMoved && s.t > 0.3) textStroke('どこでも おして ずらす → はしる', W / 2, SY(8.6), 28, '#fffdf2', INK, 7);
     if (!s.hintFired && s.t > 0.3) textStroke('ポンと タップ → そこへ すずを うつ', W / 2, SY(10.4), 28, '#fffdf2', INK, 7);
   }
-  if (!s.hintJumped && s.t > 0.3) textStroke('みぎしたの ぴょん → 小川を とびこえる', W / 2, SY(12.4), 28, '#fffdf2', INK, 7);
+  if (!s.hintStream && s.t > 0.3 && s.t < 6) textStroke('小川は わたれない。すずは とびこえる', W / 2, SY(10.4), 28, '#fffdf2', INK, 7);
   ctx.globalAlpha = 1;
 }
 function dim() { ctx.fillStyle = 'rgba(20,40,10,0.45)'; ctx.fillRect(0, 0, W, H); }
@@ -1390,20 +1347,20 @@ function drawHowto() {
     });
     drawFishIcon(W / 2 - 250, top + 548, 14);
     text('まいった ねこの にぼしを ひろって かいぞう', W / 2 - 226, top + 550, 24, INK, 'left', 900);
-    text('パソコン: 矢印キー・クリック・X', W / 2, top + 604, 23, OLIVE, 'center', 700);
+    text('パソコン: 矢印キー・クリック', W / 2, top + 604, 23, OLIVE, 'center', 700);
   } else if (howPage === 1) {
     textStroke('のはらの きまり（2/3）', W / 2, top, 40, '#fffdf2', INK, 8);
     const rows = [
       [1, '岩', 'とおれない。すずは はね返る'],
       [2, '草むら', 'とおれない。すず 3回で かれる'],
-      [3, '小川', 'すずは こえる。タンクは ぴょんで'],
-      [0, 'ぴょん', 'とんでる あいだは すずが あたらない'],
+      [3, '小川', 'すずは こえる。タンクは わたれない'],
+      [0, 'すず', '4つまで。すず どうしは けしあう'],
     ];
     rows.forEach(([type, name, note], i) => {
       const y = top + 110 + i * 120;
       ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 290, y - 48, 580, 100, 18); ctx.fill();
       if (type) drawBlockAt(W / 2 - 270, y - 24, type);
-      else drawTank(W / 2 - 244, y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 52, { player: true, coat: 'player', jump: 0.8, look: looks() });
+      else drawTank(W / 2 - 244, y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 52, { player: true, coat: 'player', look: looks() });
       text(name, W / 2 - 190, y - 18, 26, INK, 'left', 900);
       text(note, W / 2 - 190, y + 18, 23, OLIVE, 'left', 800);
     });
@@ -1442,7 +1399,7 @@ function drawGarage() {
   drawPlaque(W / 2, topPad + 205, 420, 200);
   drawTank(W / 2, topPad + 211, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.7, PLAYER_COL, 150, { player: true, coat: 'player', look: looks(), rat: 0.6, t: sceneT, treadPh: sceneT * 30 });
   const ps = pstat();
-  drawChips([`すず ${ps.shots}こ`, `はね返り ${ps.bounces}回`, `ぴょん ${ps.jump_dist.toFixed(1)}マス`].concat(ps.armor ? ['よろい'] : []), W / 2, topPad + 340);
+  drawChips([`すず ${ps.shots}こ`, `はね返り ${ps.bounces}回`, `はやさ ${ps.speed.toFixed(1)}`].concat(ps.armor ? ['よろい'] : []), W / 2, topPad + 340);
   // the slot's parts
   for (const c of garageCards()) {
     const { q, slot } = c, own = saved.owned[slot].includes(q.id), on = saved.equip[slot] === q.id;
@@ -1546,7 +1503,7 @@ const shelfEl = document.getElementById('shelf');
 function step() {
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
   sceneT += STEP;
-  hudPop = Math.max(0, hudPop - STEP * 3); jumpPop = Math.max(0, jumpPop - STEP * 5);
+  hudPop = Math.max(0, hudPop - STEP * 3);
   scenes[scene].update(STEP); hit.clear();
 }
 let last, acc = 0, ALPHA = 1;
