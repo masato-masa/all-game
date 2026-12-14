@@ -42,17 +42,17 @@ const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Got
 const TITLE = 'ロボアリーナ';
 const CONTROLS = [ // [where, gesture, move]
   ['左', '相手へずらす', '歩く'],
-  ['左', 'うしろへずらす・おさえる', 'ガード'],
+  ['左', 'うしろへずらす・おさえる', 'ガード（その場で）'],
   ['左', '下へずらす', 'しゃがみガード'],
   ['左', '上へはらう', 'ジャンプ'],
   ['左', 'うしろへ2回はらう', 'バックステップ'],
   ['右', 'タップ', 'ジャブ'],
   ['右', '相手へはらう', '重い一撃'],
-  ['右', 'うしろへはらう', 'ショット（飛び道具）'],
+  ['右', 'うしろへはらう', '投げ（ガードをくずす）'],
   ['右', '上 / 下へはらう', '対空 / 足払い'],
 ];
-const COMMANDS = [['下→相手へ ひとふで', '必殺技'], ['ぐるっと円', '超必殺（ゲージ満タン）']];
-const KEYS_LINE = 'パソコン: ←→ 歩く/ガード ・ ↓ しゃがみ ・ ↑ ジャンプ ・ C バック ・ Z ジャブ ・ X 重い一撃 ・ A ショット ・ S 足払い ・ Q 対空 ・ V 必殺 ・ B 超必殺 ・ M 消音';
+const COMMANDS = [['下→相手へ ひとふで', '必殺技'], ['下→うしろへ ひとふで', 'ショット（飛び道具）'], ['ぐるっと円', '超必殺（ゲージ満タン）']];
+const KEYS_LINE = 'パソコン: ←→ 歩く/ガード ・ ↓ しゃがみ ・ ↑ ジャンプ ・ C バック ・ Z ジャブ ・ X 重い一撃 ・ D 投げ ・ A ショット ・ S 足払い ・ Q 対空 ・ V 必殺 ・ B 超必殺 ・ M 消音';
 const SHELF_URL = 'https://masato-masa.github.io/all-game/';
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap';
@@ -123,10 +123,10 @@ addEventListener('blur', () => { down.clear(); if (scene === 'play') scene = 'pa
 document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'play') scene = 'pause'; });
 
 // ---- Touch: left half moves and defends, right half attacks. No on-screen buttons --------
-// Left: drag toward = walk, drag away (or hold still) = guard, drag down = crouch guard,
-//       two quick flicks away / toward = backstep / dash, flick up = jump.
-// Right: tap = jab, flick toward = heavy, away = shot, up = anti-air, down = sweep,
-//        one stroke down-then-toward = special, a circle = super. Each side keeps its own finger.
+// Left: drag toward = walk, drag away (or hold still) = guard in place (guarding never backs away),
+//       drag down = crouch guard, two quick flicks away / toward = backstep / dash, flick up = jump.
+// Right: tap = jab, flick toward = heavy, away = throw, up = anti-air, down = sweep,
+//        one stroke down-then-toward = special, down-then-away = shot, a circle = super. Each side keeps its own finger.
 // Outside a fight both halves act the same (menus).
 const gestures = [];     // finished gestures waiting for the step: {kind:'tap'|'flick'|'cmd', side, x, y, dir, dx}
 const touches = new Map(); // pointerId -> {side, x0, y0, x, y, ox, oy, t0, mode, trail}
@@ -278,13 +278,17 @@ const sfx = {
   uiBack() { tone(330, 0.06, 'square', 0.12); },
   bell() { tone(1046, 0.6, 'triangle', 0.25); tone(1568, 0.5, 'sine', 0.12); },
   land() { noise(0.06, 0.2, 400); },
+  grab() { noise(0.1, 0.4, 700, 0.6); tone(260, 0.12, 'square', 0.12, 0.5); },
+  tech() { tone(740, 0.08, 'triangle', 0.22); noise(0.08, 0.3, 2600); },
+  lowBat() { tone(880, 0.09, 'square', 0.1); setTimeout(() => tone(660, 0.12, 'square', 0.1), 120); },
+  powerDown() { tone(520, 0.9, 'sawtooth', 0.22, 0.12); setTimeout(() => noise(0.3, 0.3, 300, 0.5), 300); },
   shot(big) { tone(big ? 300 : 620, big ? 0.3 : 0.14, 'square', 0.14, 0.4); noise(0.12, 0.25, 2200); },
 };
 
 // ---- Parts and builds ---------------------------------------------------------------------
 const part = (slot, id) => PARTS[slot].find(p => p.id === id);
-const SLOTS = ['head', 'core', 'arm', 'legs'];
-const SLOT_NAME = { head: '頭', core: '胴', arm: '腕', legs: '脚' };
+const SLOTS = ['head', 'core', 'arm', 'legs', 'cell'];
+const SLOT_NAME = { head: '頭', core: '胴', arm: '腕', legs: '脚', cell: '電池' };
 const PLAYER_COLOR = { body: '#dfe2e3', accent: '#21b0a3', dark: '#7d8a90' };
 let unlocked, playerBuild, league; // league: index of the next rival
 function buildWeight(b) { return SLOTS.reduce((s, k) => s + part(k, b[k]).wt, 0); }
@@ -304,7 +308,8 @@ function buildStats(b) {
   const slow = clamp(1 - Math.max(0, wt - tune.weight_free) / tune.weight_slow, 0.55, 1);
   return {
     wt, power: (a.jab * 3 + a.heavy) * (c.power || 1) / 34, speed: l.speed * slow / 340,
-    tough: (c.hp + h.hp) * c.armor / 230, charge: c.energy * h.energy / 1.7,
+    tough: (c.hp + h.hp + part('arm', b.arm).hp + l.hp) * c.armor / 260, charge: c.energy * h.energy / 1.7,
+    battery: part('cell', b.cell).cap / part('cell', b.cell).save / 135,
   };
 }
 
@@ -350,32 +355,83 @@ function updateFx(dt) {
 }
 
 // ---- Fighters ---------------------------------------------------------------------------
-// state: idle walk guard crouch | jab heavy sweep aa shot special super | dodge dash air dive | stun block down ko
+// state: idle walk guard crouch | jab heavy sweep aa throw shot special super | dodge dash air dive | stun block down ko
 function makeFighter(build, color, x, facing, name, isPlayer, ai) {
-  const c = part('core', build.core), h = part('head', build.head), con = conceptOfBuild(build);
-  const hp = Math.round(c.hp * (con === 'guard' ? 1.1 : 1));
+  const con = conceptOfBuild(build), k = tune.part_hp_mul * (con === 'guard' ? 1.1 : 1) * ((ai && ai.body) || 1);
+  const pmax = {}; for (const s of PART_KEYS) pmax[s] = Math.round(part(s, build[s]).hp * k);
+  const hp = PART_KEYS.reduce((t, s) => t + pmax[s], 0);
   return {
     build, color, name, isPlayer, ai, x, y: 0, vx: 0, vy: 0, slide: 0, f: facing, concept: con,
-    hpMax: hp, hp, energy: 0,
-    php: { head: h.hp, armF: tune.arm_hp, armB: tune.arm_hp, legs: tune.legs_hp },
-    gone: { head: false, armF: false, armB: false, legs: false },
+    hpMax: hp, hp, energy: 0, batMax: part('cell', build.cell).cap, bat: part('cell', build.cell).cap, lowWarned: false, off: false, lastThrowIn: -9,
+    pmax, php: { ...pmax }, gone: { head: false, core: false, arm: false, legs: false }, // gone = broken down (it stays on)
     state: 'idle', st: 0, hitDone: false, stun: 0, invuln: 0, dodgeCd: 0, guardT: -9, mv: null, extra: 0,
     combo: 0, buffer: null, want: { guard: false, crouch: false, walk: 0 }, anim: 0, flash: 0, walkCycle: 0, lastHitBy: null,
     smokeT: 0, jabRun: 0, aiState: { next: 0.6, notice: -1, plan: null, punish: false, jabs: 0 },
   };
 }
+const PART_KEYS = ['head', 'core', 'arm', 'legs']; // the parts that take damage (the battery does not)
 const armP = r => part('arm', r.build.arm);
 const legP = r => part('legs', r.build.legs);
 const coreP = r => part('core', r.build.core);
+const cellP = r => part('cell', r.build.cell);
 const headP = r => part('head', r.build.head);
-function powerOf(r) { const n = (r.gone.armF ? 0 : 1) + (r.gone.armB ? 0 : 1); return n === 2 ? 1 : n === 1 ? tune.one_arm_power : tune.no_arm_power; }
+function powerOf(r) { return r.gone.arm ? tune.broken_arm_power : 1; }
+const NO_HEAD = { energy: 1, perfect: 0.5, shot: 1, counter: 1, solar: 0, id: 'broken' };
+function headAb(r) { return r.gone.head ? NO_HEAD : headP(r); } // a broken head loses its ability
 function speedOf(r) {
   const slow = clamp(1 - Math.max(0, buildWeight(r.build) - tune.weight_free) / tune.weight_slow, 0.55, 1);
   return legP(r).speed * slow * (r.gone.legs ? tune.broken_legs_speed : 1) * (r.concept === 'speed' ? 1.12 : 1);
 }
-function energyMul(r) { return coreP(r).energy * (r.gone.head ? 0.5 : headP(r).energy) * (r.concept === 'tech' ? 1.4 : 1); }
+function energyMul(r) { return coreP(r).energy * (r.gone.head ? tune.broken_head_gauge : headP(r).energy) * (r.concept === 'tech' ? 1.4 : 1); }
 const BODY = 56; // half-width of a body for hits and pushing
-const ATTACKS = ['jab', 'heavy', 'sweep', 'aa', 'shot', 'special', 'super'];
+const ATTACKS = ['jab', 'heavy', 'sweep', 'aa', 'throw', 'shot', 'special', 'super'];
+
+// ---- Battery: every move, step and guard uses it. Empty = the robot shuts down and loses ------
+const MOVE_COST = { jab: 'bat_jab', dive: 'bat_jab', heavy: 'bat_heavy', sweep: 'bat_sweep', aa: 'bat_aa', throw: 'bat_throw', shot: 'bat_shot',
+  special: 'bat_special', super: 'bat_super', dodge: 'bat_dodge', dash: 'bat_dodge', jump: 'bat_jump' };
+const MOVES_BY_LEGS = new Set(['dodge', 'dash', 'jump']);
+function moveMul(r) { // getting about costs more for a heavy robot and for some legs
+  return (1 + Math.max(0, buildWeight(r.build) - tune.weight_free) / tune.weight_slow) * (legP(r).drain || 1);
+}
+function batCost(r, action) {
+  const a = action.startsWith('jump') ? 'jump' : action, key = MOVE_COST[a];
+  if (!key) return 0;
+  return tune[key] * batMul(r) * (MOVES_BY_LEGS.has(a) ? moveMul(r) : (armP(r).cost || 1));
+}
+function batMul(r) { return cellP(r).save * (r.gone.core ? tune.broken_core_drain : 1); } // a broken body leaks
+function useBattery(r, amt) { if (amt > 0) r.bat = Math.max(0, r.bat - amt); }
+function pay(r, action) { // false (and nothing happens) when the battery can't cover the move
+  const c = batCost(r, action);
+  const foe = r === state.p ? state.o : state.p;
+  if (r.ai && r.bat - c < r.batMax * tune.ai_bat_reserve && foe && foe.hp > foe.hpMax * 0.15) return false; // a rival keeps a reserve
+  if (r.bat < c || r.bat <= 0) {
+    if (r.isPlayer && state.t - (r.noBatT ?? -9) > 0.8) { r.noBatT = state.t; pop(r.x, FLOOR - r.y - 300, '電池が たりない', '#ffb36a', 22); }
+    return false;
+  }
+  useBattery(r, c);
+  return true;
+}
+function batteryTick(r, dt) { // the steady drain: standing, walking, holding a guard
+  if (r.state === 'ko') return;
+  let rate = tune.bat_idle;
+  if (r.state === 'walk') rate += tune.bat_walk * moveMul(r);
+  else if (r.state === 'guard' || r.state === 'crouch' || r.state === 'block') rate += tune.bat_guard;
+  useBattery(r, rate * batMul(r) * dt);
+  if (headAb(r).solar) r.bat = Math.min(r.batMax, r.bat + headAb(r).solar * dt); // the solar head trickles power in
+  if (!r.lowWarned && r.bat < r.batMax * tune.bat_low) {
+    r.lowWarned = true;
+    pop(r.x, FLOOR - r.y - 320, r.isPlayer ? '電池が少ない！' : '相手の電池が少ない', r.isPlayer ? '#ffb36a' : '#bff6a0', 26);
+    if (r.isPlayer) sfx.lowBat();
+    events.push({ kind: 'lowbat', who: r.name });
+  }
+}
+function batteryOut(r, by) { // shut down where it stands: no parts fly, the lights go out
+  r.off = true; setState(r, 'ko'); r.stun = 0; r.vx = 0; r.slide = 0; r.mv = null; r.armor = false; r.aaGuard = false;
+  fx.slowmo = 0.9; fx.flash = 0.3; fx.shake = Math.max(fx.shake, 6); sfx.powerDown();
+  sparks(r.x, FLOOR - r.y - 150, 10, 0, '#9fe8ff', 260); puff(r.x, FLOOR - r.y - 160, 4, '#2c2d33', 20);
+  state.koT = 0; state.winner = by; state.batOut = r;
+  events.push({ kind: 'batteryout', loser: r.name });
+}
 function free(r) { return ['idle', 'walk', 'guard', 'crouch'].includes(r.state); }
 function guarding(r) { return r.state === 'guard' || r.state === 'crouch' || r.state === 'block'; }
 function setState(r, s) { r.state = s; r.st = 0; r.hitDone = false; r.bites = 0; r.fired = false; }
@@ -389,15 +445,17 @@ function moveData(r, kind) {
   if (kind === 'heavy') return { a: arm.windup, b: tune.heavy_active, c: tune.heavy_recover, dmg: arm.heavy * pow, reach: tune.heavy_reach + arm.reach,
     stun: tune.heavy_stun, block: tune.heavy_block, push: tune.heavy_push, level: 'mid', heavy: true, lunge: tune.heavy_lunge * (legP(r).lunge || 1) };
   if (kind === 'sweep') return { a: tune.sweep_startup, b: tune.sweep_active, c: tune.sweep_recover, dmg: tune.sweep_dmg, reach: tune.sweep_reach,
-    stun: 0, block: 0.2, push: 90, level: 'low', kd: true, part: 'legs' };
+    stun: 0, block: 0.2, push: 90, level: 'low', kd: true };
   if (kind === 'aa') return { a: tune.aa_startup, b: tune.aa_active, c: tune.aa_recover, dmg: tune.aa_dmg, reach: tune.aa_reach,
-    stun: 0.3, block: 0.16, push: 80, level: 'mid', kd: true, part: 'head' };
-  if (kind === 'shot') return { a: tune.shot_startup * (headP(r).shot || 1), b: 0.05, c: tune.shot_recover * (con === 'shooter' ? 0.7 : 1), level: 'mid' };
+    stun: 0.3, block: 0.16, push: 80, level: 'mid', kd: true };
+  if (kind === 'throw') return { a: tune.throw_startup, b: tune.throw_active, c: tune.throw_recover, dmg: tune.throw_dmg, reach: tune.throw_reach,
+    stun: 0, block: 0, push: 0, level: 'throw', kd: true, part: 'core', grab: true };
+  if (kind === 'shot') return { a: tune.shot_startup * (headAb(r).shot || 1), b: 0.05, c: tune.shot_recover * (con === 'shooter' ? 0.7 : 1), level: 'mid' };
   const sup = kind === 'super';
   const m = { a: tune.special_windup * (con === 'tech' ? 0.85 : 1), b: tune.special_active, c: tune.special_recover,
     dmg: tune.special_dmg * pow * (sup ? tune.super_mul : 1), reach: tune.special_reach, stun: 0.5, block: 0.24, push: 160, level: 'mid', kd: true, sup };
-  if (arm.id === 'hammer') { m.level = 'low'; m.part = 'legs'; }
-  if (arm.id === 'claw') { m.level = 'throw'; m.a *= 0.6; m.part = 'head'; }
+  if (arm.id === 'hammer') m.level = 'low';
+  if (arm.id === 'claw') { m.level = 'throw'; m.a *= 0.6; m.part = 'core'; }
   if (arm.id === 'saw') { m.kd = false; m.dmg *= 0.55; }
   if (arm.id === 'cannon') { m.c *= 0.9; }
   if (sup) m.a = Math.max(0.12, m.a * 0.8);
@@ -407,17 +465,22 @@ function shotCount(r) { return state.shots.filter(s => s.owner === r).length; }
 function tryAction(r, other, action) {
   if (r.state === 'ko' || r.stun > 0 || r.state === 'down') return false;
   if (r.state === 'air') {
-    if (action === 'jab' || action === 'heavy') { if (r.airAtk) return false; r.airAtk = true; setState(r, 'dive'); r.vx = r.f * 380; r.vy = Math.min(r.vy, 300); return true; }
-    if (action === 'shot' && legP(r).airShot && !r.airAtk) { r.airAtk = true; fireShot(r, false); return true; }
+    if (action === 'jab' || action === 'heavy') { if (r.airAtk || !pay(r, 'dive')) return false; r.airAtk = true; setState(r, 'dive'); r.vx = r.f * 380; r.vy = Math.min(r.vy, 300); return true; }
+    if (action === 'shot' && legP(r).airShot && !r.airAtk) { if (!pay(r, 'shot')) return false; r.airAtk = true; fireShot(r, false); return true; }
     return false;
   }
   if (!free(r)) return false;
   if (ATTACKS.includes(action)) {
+    if (action === 'shot' && shotCount(r) >= (r.concept === 'shooter' ? 2 : 1)) return false;
+    if (r.gone.arm && (action === 'special' || action === 'super')) { // a broken arm can't fire its weapon's big moves
+      if (r.isPlayer && state.t - (r.noArmT ?? -9) > 0.8) { r.noArmT = state.t; pop(r.x, FLOOR - r.y - 300, '腕が故障して 必殺が出せない', '#ffb36a', 22); }
+      return !!r.isPlayer;
+    }
+    if (action === 'super' && r.energy < 100) { if (r.isPlayer) pop(r.x, FLOOR - 300, 'ゲージが たりない', '#9fb3c8', 22); return true; }
+    if (!pay(r, action)) return !!r.isPlayer; // the player's press is used up; a rival just tries something else
     if (action === 'super') {
-      if (r.energy < 100) { if (r.isPlayer) pop(r.x, FLOOR - 300, 'ゲージが たりない', '#9fb3c8', 22); return true; }
       r.energy = 0; fx.flash = 0.5; fx.slowmo = 0.35; pop(r.x, FLOOR - r.y - 300, '超必殺！', '#8ff6ff', 40);
     }
-    if (action === 'shot' && shotCount(r) >= (r.concept === 'shooter' ? 2 : 1)) return false;
     if (action === 'jab') { r.jabRun = state.t - (r.lastJab ?? -9) < tune.jab_chain_gap ? r.jabRun + 1 : 1; r.lastJab = state.t; } else r.jabRun = 0;
     if (r.isPlayer && r.jabRun === 4) pop(r.x, FLOOR - r.y - 300, 'れんだで スキだらけ！', '#ffb36a', 24);
     setState(r, action); r.mv = moveData(r, action); r.extra = 0;
@@ -427,15 +490,17 @@ function tryAction(r, other, action) {
     return true;
   }
   if (action === 'dodge' || action === 'dash') {
-    if (r.dodgeCd > 0) return false;
-    const cd = tune.dodge_cooldown * (r.concept === 'speed' ? 0.7 : 1) * (headP(r).id === 'sensor' ? 0.85 : 1);
+    if (r.dodgeCd > 0 || !pay(r, action)) return false;
+    const cd = tune.dodge_cooldown * (r.concept === 'speed' ? 0.7 : 1) * (headAb(r).id === 'sensor' ? 0.85 : 1);
     setState(r, action); r.dodgeCd = cd;
-    if (action === 'dodge') { r.invuln = tune.dodge_invuln; r.vx = -r.f * tune.dodge_speed * legP(r).dodge; }
-    else r.vx = r.f * tune.dash_speed * legP(r).dodge;
+    const legK = legP(r).dodge * (r.gone.legs ? tune.broken_legs_jump : 1);
+    if (action === 'dodge') { r.invuln = tune.dodge_invuln; r.vx = -r.f * tune.dodge_speed * legK; }
+    else r.vx = r.f * tune.dash_speed * legK;
     sfx.whoosh(); events.push({ kind: 'move', who: r.name, move: action }); return true;
   }
   if (action === 'jump' || action === 'jumpF' || action === 'jumpB') {
-    r.vy = legP(r).jump * (r.gone.legs ? 0.45 : 1);
+    if (!pay(r, 'jump')) return false;
+    r.vy = legP(r).jump * (r.gone.legs ? tune.broken_legs_jump : 1);
     const d = action === 'jumpF' ? r.f : action === 'jumpB' ? -r.f : 0;
     setState(r, 'air'); r.airAtk = false; r.vx = d * speedOf(r) * 0.95;
     events.push({ kind: 'move', who: r.name, move: 'jump' }); return true;
@@ -474,8 +539,9 @@ function updateFighter(r, o, dt) {
   r.smokeT -= dt; // damaged robots smoke
   if (r.smokeT <= 0) {
     r.smokeT = 0.25 + frand() * 0.3;
-    if (r.hp < r.hpMax * 0.35) puff(r.x, FLOOR - r.y - 150, 1, '#2c2d33', 14);
-    for (const k of ['armF', 'armB', 'head']) if (r.gone[k] && frand() < 0.35) sparks(r.x + r.f * (k === 'armF' ? 30 : -10), FLOOR - r.y - (k === 'head' ? 190 : 150), 2, 0, '#9fe8ff', 160);
+    if (r.hp < r.hpMax * 0.35 || r.gone.core) puff(r.x, FLOOR - r.y - 150, 1, '#2c2d33', 14);
+    const at = { head: [4, 195], arm: [36, 145], legs: [0, 40], core: [-10, 120] };
+    for (const k of PART_KEYS) if (r.gone[k] && frand() < 0.35) sparks(r.x + r.f * at[k][0], FLOOR - r.y - at[k][1], 2, 0, '#9fe8ff', 160);
   }
   if (r.state === 'down') {
     r.stun -= dt; physics(r, dt);
@@ -499,11 +565,9 @@ function updateFighter(r, o, dt) {
     if (w.crouch) {
       if (r.state !== 'crouch') { setState(r, 'crouch'); r.guardT = 0; }
       r.guardT += dt; r.vx = 0;
-    } else if (w.guard || away) {
+    } else if (w.guard || away) { // guarding holds its ground: the backstep is the only way back
       if (r.state !== 'guard') { setState(r, 'guard'); r.guardT = 0; }
-      r.guardT += dt;
-      r.vx = away ? w.walk * speedOf(r) * tune.walk_back_mul : 0;
-      if (away) r.walkCycle += dt * speedOf(r) / 80;
+      r.guardT += dt; r.vx = 0;
     } else if (w.walk !== 0) {
       if (r.state !== 'walk') setState(r, 'walk');
       r.vx = w.walk * speedOf(r); r.walkCycle += dt * speedOf(r) / 60;
@@ -527,6 +591,9 @@ function updateFighter(r, o, dt) {
         const dx = Math.abs(o.x - r.x) - BODY * 2, airborne = o.y > 40;
         if ((airborne && dx < mv.reach + 40 && o.y < 320) || (!airborne && dx < mv.reach * 0.5)) { r.hitDone = true; hitWith(r, o, 'aa', { ...mv, kd: airborne, dmg: airborne ? mv.dmg : mv.dmg * 0.5 }); }
       }
+    } else if (r.state === 'throw') {
+      r.vx = ap.p === 'startup' ? r.f * 60 : 0;
+      if (ap.p === 'active' && !r.hitDone && inReach(r, o, mv.reach, true)) { r.hitDone = true; tryThrow(r, o, mv); }
     } else if (r.state === 'shot') {
       r.vx = 0;
       if (ap.p === 'active' && !r.fired) { r.fired = true; fireShot(r, false); }
@@ -548,6 +615,27 @@ function updateFighter(r, o, dt) {
     }
   }
   physics(r, dt);
+}
+// A throw grabs a robot standing on the floor, guarding or not. It can't grab one that is in the
+// air, knocked down, stunned or still blocking, and the grabbed side breaks it by throwing at the same time.
+function throwable(o) {
+  return o.y <= 0 && o.invuln <= 0 && !['stun', 'block', 'down', 'ko', 'air', 'dive', 'dodge'].includes(o.state);
+}
+function tryThrow(r, o, mv) {
+  if (!throwable(o)) return;
+  const tech = o.isPlayer ? (state.t - o.lastThrowIn <= tune.throw_tech || (o.state === 'throw' && attackPhase(o).p === 'startup'))
+    : (free(o) || o.state === 'throw') && rng() < o.ai.tech;
+  sfx.grab();
+  if (tech) { // both shove apart, nobody hurt
+    r.slide = -r.f * 900; o.slide = r.f * 900; r.mv.c = 0.2; setState(o, 'idle'); o.mv = null;
+    sparks((r.x + o.x) / 2, FLOOR - 150, 12, 0, '#bfe9ff', 400); sfx.tech();
+    pop((r.x + o.x) / 2, FLOOR - 300, 'なげぬけ！', '#8ff6ff', 30);
+    events.push({ kind: 'tech', who: o.name });
+    return;
+  }
+  hitWith(r, o, 'throw', mv);
+  if (o.state !== 'ko') { o.x = r.x - r.f * 30; o.vx = -r.f * 480; o.vy = 760; o.y = 10; o.slide = 0; } // over the shoulder
+  r.mv.c = 0.22; // a landed throw leaves the thrower ready
 }
 function updateSpecial(r, o, ap, dt) {
   const arm = armP(r).id, mv = r.mv;
@@ -630,23 +718,45 @@ function pushApart(a, b) {
     }
   }
 }
-const PART_LINE = { head: '頭がもげた！', armF: '腕がもげた！', armB: 'もう片方の腕も！', legs: '脚がこわれた！' };
-function breakPart(r, key) {
+// A part at 0 HP breaks down: it stays on the robot, sparks and smokes, and works worse from then on.
+const PART_LINE = { head: '頭が故障！ 能力が止まる', core: '胴が故障！ 電池がもれる', arm: '腕が故障！ 必殺が出せない', legs: '脚が故障！ 足がおそくなる' };
+function breakPart(r, key, quiet = false) { // quiet: the finishing hit, where K.O. says it all
   r.gone[key] = true; r.php[key] = 0;
-  const hx = r.x, top = FLOOR - r.y;
-  const at = key === 'head' ? [hx, top - 200] : key === 'legs' ? [hx, top - 40] : [hx + r.f * (key === 'armF' ? 40 : -20), top - 150];
-  const kind = key === 'head' ? 'head' : key === 'legs' ? 'legs' : 'arm';
-  fx.debris.push({ kind, build: r.build, color: r.color, x: at[0], y: at[1], vx: -r.f * (260 + frand() * 200), vy: -700 - frand() * 250, rot: 0, vr: (frand() - 0.5) * 16, r: kind === 'legs' ? 22 : 18, f: r.f });
-  sparks(at[0], at[1], 26, 0, '#ffe08a', 700); sparks(at[0], at[1], 10, 0, '#8fe9ff', 400); puff(at[0], at[1], 4, '#34353c', 24);
-  fx.shake = 16; fx.hitstop = 0.12; sfx.breakPart();
-  pop(at[0], at[1] - 50, PART_LINE[key], r.isPlayer ? '#ff8a6a' : '#ffe27a', 34);
   events.push({ kind: 'break', who: r.name, part: key });
+  if (quiet) return;
+  const hx = r.x, top = FLOOR - r.y;
+  const at = key === 'head' ? [hx, top - 200] : key === 'legs' ? [hx, top - 40] : key === 'core' ? [hx, top - 120] : [hx + r.f * 40, top - 150];
+  sparks(at[0], at[1], 22, 0, '#ffe08a', 600); sparks(at[0], at[1], 10, 0, '#8fe9ff', 360); puff(at[0], at[1], 5, '#34353c', 24);
+  fx.shake = Math.max(fx.shake, 12); fx.hitstop = Math.max(fx.hitstop, 0.1); sfx.breakPart();
+  if (state.koT < 0) pop(at[0], at[1] - 50, PART_LINE[key], r.isPlayer ? '#ff8a6a' : '#ffe27a', 28);
+}
+// Damage goes to the part the hit reaches (route), and a broken part passes it on.
+function routeOf(kind, mv) {
+  const first = mv.part === 'core' || kind === 'throw' ? 'core' : mv.level === 'over' ? 'head' : mv.level === 'low' ? 'legs' : 'arm';
+  return [first, ...(first === 'arm' ? ['core'] : []), 'core', 'arm', 'legs', 'head'].filter((k, i, a) => a.indexOf(k) === i);
+}
+function damageParts(def, amount, route, partMul = 1, keepOne = false) { // returns what was taken
+  let left = amount, took = 0; const broke = [];
+  for (const k of route) {
+    if (left <= 0.0001) break;
+    if (def.gone[k]) continue;
+    const mul = k === 'core' ? 1 : partMul; // the body is not a "part" for part-breaking bonuses
+    const want = left * mul, room = keepOne ? Math.max(0, def.hp - took - 1) : Infinity;
+    const d = Math.min(keepOne ? Math.max(0, def.php[k] - 1) : def.php[k], want, room); // a guard's chip wears a part down but never breaks it
+    def.php[k] -= d; took += d; left -= d / mul;
+    if (!keepOne && def.php[k] <= 0.0001) broke.push(k);
+    if (keepOne && def.hp - took <= 1) break;
+  }
+  def.hp = PART_KEYS.reduce((t, k) => t + def.php[k], 0);
+  for (const k of broke) breakPart(def, k, def.hp <= 0.01);
+  return took;
 }
 // Pushback: the one hit slides away; at a wall the attacker is pushed back instead (no corner mashing).
 function pushback(att, def, px) {
   if (atWall(def)) att.slide = -att.f * px * 10 * 0.8; else def.slide = att.f * px * 10 * (1 - legP(def).stable * 0.5);
 }
 function hitWith(att, def, kind, mv, mul = 1) {
+  if (state.koT >= 0 || def.state === 'ko' || att.state === 'ko') return; // the match is decided: nothing more lands
   const arm = armP(att);
   let dmg = mv.dmg * (kind === 'shot' ? 1 : powerOf(att)) * mul;
   const hx = (mv.fromX != null ? mv.fromX : (att.x + def.x) / 2 + att.f * 10), hy = FLOOR - def.y - (mv.level === 'low' ? 40 : 140);
@@ -656,17 +766,19 @@ function hitWith(att, def, kind, mv, mul = 1) {
   const levelOk = mv.level === 'mid' || (mv.level === 'low' && crouching) || (mv.level === 'over' && !crouching);
   if (guarding(def) && fromSide && mv.level !== 'throw' && def.y <= 0) {
     if (levelOk) {
-      const win = def.gone.head ? 0 : tune.perfect_window * headP(def).perfect * (def.concept === 'guard' ? 1.5 : 1);
+      const win = tune.perfect_window * headAb(def).perfect * (def.concept === 'guard' ? 1.5 : 1);
       if (def.state !== 'block' && def.guardT <= win && kind !== 'shot') { // perfect guard: the attacker is left open
         att.stun = tune.perfect_stun; setState(att, 'stun'); att.slide = -att.f * 300;
         def.energy = Math.min(100, def.energy + tune.energy_per_hit * 1.5 * energyMul(def));
+        def.bat = Math.min(def.batMax, def.bat + tune.bat_perfect);
         sparks(hx, hy, 16, -att.f, '#9ff3ff', 500); fx.flash = 0.25; sfx.perfect();
         pop(def.x, FLOOR - def.y - 260, 'みきりガード！', '#8ff6ff', 36);
         events.push({ kind: 'perfect', who: def.name });
         return;
       }
       const chip = dmg * (tune.guard_chip + arm.chip * 0.5 + (mv.sup ? 0.15 : 0)) * (def.concept === 'guard' ? 0.5 : 1) * (armP(def).guardChip || 1);
-      def.hp = Math.max(1, def.hp - chip);
+      damageParts(def, chip / coreP(def).armor, routeOf(kind, mv), 1, true); // chip never knocks out
+      useBattery(def, dmg * tune.bat_block * batMul(def)); // holding off a hit costs battery
       const low = def.state === 'crouch' || (def.state === 'block' && def.blockLow);
       setState(def, 'block'); def.blockLow = low; def.stun = mv.block; pushback(att, def, mv.push);
       if (def.ai && rng() < def.ai.guard + 0.25) def.aiState.guardAfter = true; // and keeps blocking a string
@@ -677,36 +789,22 @@ function hitWith(att, def, kind, mv, mul = 1) {
     }
     pop(def.x, FLOOR - def.y - 290, mv.level === 'low' ? '下段！' : '中段（とび）！', '#ffb36a', 26);
   }
-  if (def.armor && kind !== 'special' && kind !== 'super') { // shield tackle: takes the hit without flinching
-    def.hp -= dmg * 0.5 / coreP(def).armor; sparks(hx, hy, 10, att.f, '#9fd0ff', 380); sfx.clank(); pushback(att, def, 30);
-    if (def.hp <= 0) knockOut(def, att);
+  if (def.armor && kind !== 'special' && kind !== 'super' && kind !== 'throw') { // shield tackle: takes the hit without flinching
+    damageParts(def, dmg * 0.5 / coreP(def).armor, routeOf(kind, mv)); sparks(hx, hy, 10, att.f, '#9fd0ff', 380); sfx.clank(); pushback(att, def, 30);
+    if (def.hp <= 0.01) knockOut(def, att);
     return;
   }
   // counter hit: caught while starting or recovering from an attack
   const dap = attackPhase(def);
   const counter = dap && (dap.p === 'startup' || dap.p === 'recover');
   if (counter) {
-    dmg *= tune.counter_mul * (headP(att).counter || 1) * (att.concept === 'tech' ? 1.1 : 1);
+    dmg *= tune.counter_mul * (headAb(att).counter || 1) * (att.concept === 'tech' ? 1.1 : 1);
     pop(def.x, FLOOR - def.y - 300, 'カウンター！', '#ffe27a', 30);
   }
   dmg *= Math.pow(tune.combo_scale, def.combo); def.combo++;
-  // which part takes it
-  const roll = rng();
-  let target = mv.part;
-  if (!target) {
-    if (kind === 'jab') target = roll < 0.45 ? 'head' : 'arm';
-    else if (kind === 'dive') target = 'head';
-    else if (kind === 'shot') target = roll < 0.5 ? 'arm' : 'head';
-    else target = roll < 0.5 ? 'arm' : roll < 0.8 ? 'head' : 'legs';
-  }
-  if (target === 'arm') target = def.gone.armF ? 'armB' : 'armF';
-  let core = dmg / coreP(def).armor;
-  if (def.gone[target]) core *= tune.broken_part_spill;
-  else {
-    def.php[target] -= dmg * tune.part_dmg_mul * arm.partMul * (att.concept === 'power' ? 1.25 : 1);
-    if (def.php[target] <= 0) breakPart(def, target);
-  }
-  def.hp -= core; def.flash = 1; def.lastHitBy = kind;
+  // where it lands: jump attacks the head, low attacks the legs, the rest the arms then the body
+  const core = damageParts(def, dmg / coreP(def).armor, routeOf(kind, mv), arm.partMul * (att.concept === 'power' ? 1.15 : 1));
+  def.flash = 1; def.lastHitBy = kind;
   att.energy = Math.min(100, att.energy + tune.energy_per_hit * energyMul(att));
   def.energy = Math.min(100, def.energy + tune.energy_per_taken * energyMul(def));
   const big = kind !== 'jab';
@@ -726,11 +824,13 @@ function hitWith(att, def, kind, mv, mul = 1) {
   if (def.combo >= 2) pop(att.x, FLOOR - att.y - 330, `${def.combo} れんげき`, '#cfe9e6', 22);
   events.push({ kind: 'hit', att: att.name, def: def.name, hit: kind, dmg: Math.round(core), counter: !!counter, combo: def.combo });
   if (att.isPlayer && state.tut) state.tutDid[kind === 'dive' ? 'jab' : kind] = true;
-  if (def.hp <= 0) knockOut(def, att);
+  if (def.hp <= 0.01) knockOut(def, att);
 }
 function knockOut(r, by) {
-  r.hp = 0; setState(r, 'ko'); r.stun = 0; r.vx = by.f * 600; r.vy = 700; r.y = Math.max(r.y, 1);
-  for (const k of ['head', 'armF', 'armB']) if (!r.gone[k]) breakPart(r, k);
+  if (state.koT >= 0) return;
+  r.hp = 0; setState(r, 'ko'); r.stun = 0; r.vx = by.f * 420; r.vy = 520; r.y = Math.max(r.y, 1);
+  for (const k of PART_KEYS) { r.php[k] = 0; r.gone[k] = true; } // everything gives out at once, nothing falls off
+  sparks(r.x, FLOOR - r.y - 140, 30, 0, '#ffe08a', 700);
   fx.slowmo = 1.2; fx.hitstop = 0.18; fx.flash = 0.8; fx.shake = 26; sfx.ko(); puff(r.x, FLOOR - 120, 10, '#2a2a30', 34);
   state.koT = 0; state.winner = by;
   events.push({ kind: 'ko', loser: r.name });
@@ -779,6 +879,12 @@ function aiThink(r, o, dt) {
     if (pl.act === 'aa') { tryAction(r, o, 'aa'); s.plan = null; return; }
     if (pl.act === 'jump') { tryAction(r, o, 'jumpF'); s.plan = null; return; }
     if (pl.act === 'dodge') { tryAction(r, o, 'dodge'); s.plan = null; return; }
+    if (pl.act === 'throw') { // step in on a guarding opponent and grab
+      pl.t -= dt;
+      if (pl.t <= 0 || !guarding(o)) { s.plan = null; }
+      else if (gap > tune.throw_reach - 6) { r.want.walk = Math.sign(o.x - r.x); return; }
+      else { tryAction(r, o, 'throw'); s.plan = null; return; }
+    }
   }
   // punish: the player is stuck in recovery or stun. It picks the strongest move that still lands in time.
   const left = o.state === 'stun' ? o.stun : (op && op.p === 'recover' ? op.c - (o.st - op.a - op.b) : 0);
@@ -792,32 +898,62 @@ function aiThink(r, o, dt) {
       if (mv) { tryAction(r, o, mv); return; }
     } else return;
   }
+  if (left > 0.25 && free(r) && gap < 280) { r.want.walk = Math.sign(o.x - r.x); return; } // step in to punish
   s.punish = false;
+  // under a string of jabs: break out with a backstep or a quick jab between them, instead of only blocking
+  if (s.guardAfter && free(r) && o.jabRun >= 2 && gap < 120 && rng() < ai.dodge + ai.aggro * 0.5) {
+    s.guardAfter = false;
+    if (rng() < 0.5 && tryAction(r, o, 'dodge')) return;
+    tryAction(r, o, rng() < ai.low ? 'sweep' : 'jab'); return;
+  }
   if (s.guardAfter && free(r)) { s.guardAfter = false; s.plan = { act: rng() < ai.low * 0.4 ? 'crouch' : 'guard', t: 0.3 + rng() * 0.25 }; return; }
   s.next -= dt;
   if (s.walkT > 0) { s.walkT -= dt; r.want.walk = s.walkDir; r.want.guard = s.walkDir !== r.f; }
+  else if (s.next > 0 && gap < 170 && r.bat > r.batMax * tune.ai_bat_reserve * 1.5) { // between decisions up close it covers up rather than stand open
+    const lowNow = o.mv && o.mv.level === 'low';
+    r.want.guard = !lowNow && s.cover !== 'crouch'; r.want.crouch = lowNow ? rng() < ai.low + 0.3 : s.cover === 'crouch';
+  }
   if (s.next > 0) return;
-  s.next = lerp(tune.ai_think_min, tune.ai_think_max, rng());
+  s.cover = rng() < ai.low * 0.6 ? 'crouch' : 'guard';
+  // the battery: low = save it (think slower, fewer big moves); ahead while the player runs dry = wait them out
+  const myBat = r.bat / r.batMax, hisBat = o.bat / o.batMax;
+  const saving = myBat < 0.3, outlast = myBat > hisBat + 0.2 && hisBat < 0.3;
+  s.next = lerp(tune.ai_think_min, tune.ai_think_max, rng()) * (saving ? 1.6 : 1);
   if (!free(r)) return;
   const roll = rng();
+  const back = () => { if (!tryAction(r, o, 'dodge')) s.plan = { act: 'guard', t: 0.3 }; }; // the only way back is the backstep
+  if (outlast && gap > 200) { s.walkDir = 0; s.plan = null; return; } // don't go to them: let their battery run out
+  if (saving && r.hp / r.hpMax > o.hp / o.hpMax + 0.1 && gap > 120) { s.walkDir = 0; s.plan = null; return; } // low but ahead: wait for the bell
+  if (r.bat < r.batMax * tune.ai_bat_reserve * 1.5 && o.hp > o.hpMax * 0.15) { s.walkDir = 0; s.plan = null; return; } // nearly dry: stand still and save the rest
+  const spare = a => r.bat - batCost(r, a) > r.batMax * 0.12 || o.hp < o.hpMax * 0.15; // keep a reserve unless it's the finish
+  if (guarding(o) && gap < 160 && rng() < ai.throw) { s.plan = { act: 'throw', t: 0.6 }; return; } // guard is beaten by a throw
   if (r.energy >= 100 && gap < tune.special_reach && roll < ai.special) { tryAction(r, o, 'super'); return; }
   if (gap > ai.keep + 150) { // far: close in, or shoot if it likes range
-    if (rng() < ai.shot && shotCount(r) === 0) { tryAction(r, o, armP(r).id === 'cannon' && rng() < 0.3 ? 'special' : 'shot'); return; }
-    if (roll < ai.aggro) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.3 + rng() * 0.4; if (rng() < ai.aggro * 0.25) tryAction(r, o, 'dash'); }
-    else if (roll < ai.aggro + 0.1 && !r.gone.legs) tryAction(r, o, 'jumpF');
+    if (!saving && rng() < ai.shot && shotCount(r) === 0 && spare('shot')) { tryAction(r, o, armP(r).id === 'cannon' && rng() < 0.3 && spare('special') ? 'special' : 'shot'); return; }
+    if (roll < ai.aggro) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.3 + rng() * 0.4; if (!saving && rng() < ai.aggro * 0.25) tryAction(r, o, 'dash'); }
+    else if (roll < ai.aggro + 0.1 && !r.gone.legs && !saving) tryAction(r, o, 'jumpF');
     else { s.walkDir = 0; s.plan = { act: 'guard', t: 0.3 }; }
     return;
   }
-  if (gap < ai.keep - 40 && ai.keep > 150) { s.walkDir = -Math.sign(o.x - r.x); s.walkT = 0.35; if (rng() < 0.3) tryAction(r, o, 'dodge'); return; }
-  if (gap > tune.heavy_reach + 30) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.2 + rng() * 0.2; return; }
+  if (ai.keep > 150) { // a shooter: holds its range and shoots, backsteps out when crowded (or fights if it can't)
+    const wall = Math.abs(r.x - (r.f > 0 ? 90 : W - 90)) < 200;
+    if (gap >= ai.keep - 40) {
+      if (shotCount(r) === 0 && spare('shot') && !saving && rng() < ai.shot) { tryAction(r, o, 'shot'); return; }
+      s.plan = { act: 'guard', t: s.next }; return;
+    }
+    if (gap > tune.heavy_reach + 30) { if (!wall && rng() < 0.5) back(); else { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.2; } return; }
+    if (!wall && rng() < 0.3) { back(); return; }
+  } else if (gap > tune.heavy_reach + 30) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.2 + rng() * 0.2; return; }
   // close: mix it up, and never mash
   const sp = armP(r).id;
-  if (roll < ai.special * 0.35 && (sp !== 'claw' || gap < 50)) { tryAction(r, o, 'special'); return; }
-  if (roll < ai.heavy) tryAction(r, o, 'heavy');
-  else if (roll < ai.heavy + ai.sweep) tryAction(r, o, 'sweep');
-  else if (roll < ai.heavy + ai.sweep + 0.3 * ai.aggro && s.jabs < 2) { tryAction(r, o, 'jab'); s.jabs++; return; }
-  else if (roll < 0.86) s.plan = { act: rng() < 0.5 ? 'guard' : 'crouch', t: 0.3 + rng() * 0.4 };
-  else { s.walkDir = -Math.sign(o.x - r.x); s.walkT = 0.25; }
+  const heavy = saving ? ai.heavy * 0.5 : ai.heavy;
+  const sweep = ai.sweep + (!o.gone.legs && o.php.legs < o.pmax.legs * 0.5 ? 0.12 : 0); // finish off weak legs
+  if (!saving && roll < ai.special * 0.35 && (sp !== 'claw' || gap < 50) && spare('special') && !r.gone.arm) { tryAction(r, o, 'special'); return; }
+  if (roll < heavy && spare('heavy')) tryAction(r, o, 'heavy');
+  else if (roll < heavy + sweep) tryAction(r, o, 'sweep');
+  else if (roll < heavy + sweep + 0.3 * ai.aggro && s.jabs < 2) { tryAction(r, o, 'jab'); s.jabs++; return; }
+  else if (roll < 0.86) s.plan = { act: rng() < 0.5 ? 'guard' : 'crouch', t: Math.max(s.next, 0.3 + rng() * 0.4) };
+  else back();
   s.jabs = 0;
 }
 
@@ -831,11 +967,15 @@ function playerControl(p, o) {
   if (down.has('ArrowDown')) crouch = true;
   if (down.has('ShiftLeft') || down.has('KeyG')) guard = true;
   p.want = { guard, crouch, walk };
-  const act = (a, label) => { queue(p, a); if (state.tut) noteTut(a); events.push({ kind: 'input', a }); if (label) actionLabel(p, label); };
+  const act = (a, label) => {
+    if (a === 'throw') p.lastThrowIn = state.t; // pressing throw while being grabbed breaks free
+    queue(p, a); if (state.tut) noteTut(a); events.push({ kind: 'input', a }); if (label) actionLabel(p, label);
+  };
   if (pressed('KeyZ') || pressed('Space') || pressed('KeyJ')) act('jab');
   if (pressed('KeyX') || pressed('KeyK')) act('heavy');
   if (pressed('KeyC')) act('dodge');
   if (pressed('KeyA')) act('shot');
+  if (pressed('KeyD')) act('throw', '投げ');
   if (pressed('KeyS')) act('sweep');
   if (pressed('KeyQ')) act('aa');
   if (pressed('ArrowUp')) act(walk === toward ? 'jumpF' : walk === -toward ? 'jumpB' : 'jump');
@@ -857,7 +997,7 @@ function playerControl(p, o) {
       else if (g.dir === 'down') act('sweep');
       else {
         const d = g.dir === 'right' ? 1 : -1;
-        if (d === toward) act('heavy'); else act('shot');
+        if (d === toward) act('heavy'); else act('throw', '投げ');
       }
     }
   }
@@ -872,6 +1012,7 @@ const TUT = [
   { key: 'guard', touch: '左がわを 押したまま うしろへずらすと ガード', keys: '← → の うしろで ガード' },
   { key: 'crouch', touch: '左がわで 下へずらすと しゃがみガード（足払いを防ぐ）', keys: '↓ で しゃがみガード' },
   { key: 'sweep', touch: '右がわで 下へはらうと 足払い（しゃがみでしか防げない）', keys: 'S で 足払い' },
+  { key: 'throw', touch: '右がわで うしろへはらうと 投げ（ガードをくずす）', keys: 'D で 投げ（ガードをくずす）' },
 ];
 function noteTut(a) { state.tutDid[a] = true; }
 
@@ -981,7 +1122,6 @@ function drawLegsMore(id, col, t, walk, broken) { // gyaku, hover
   if (id === 'gyaku') { // reverse-jointed: thigh forward, shin back, a hooked foot
     const sw = Math.sin(walk * 2.2) * (walk ? 0.3 : 0);
     for (const [ox, ph, c] of [[-14, -sw, shade(body, -0.25)], [16, sw, body]]) {
-      if (broken && ox > 0) { ctx.save(); ctx.translate(ox, -LEGS_H.gyaku); ctx.rotate(-0.5); rrect(-10, 0, 20, 30, 7); outlineFill(metal(-10, 0, 10, 0, c)); ctx.restore(); continue; }
       ctx.save(); ctx.translate(ox, -LEGS_H.gyaku); ctx.rotate(-0.55 + ph);
       rrect(-12, 0, 24, 42, 9); outlineFill(metal(-12, 0, 12, 0, c));
       ctx.translate(0, 40); ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); outlineFill('#2b2d33'); bolt(0, 0, 3);
@@ -993,9 +1133,9 @@ function drawLegsMore(id, col, t, walk, broken) { // gyaku, hover
   } else { // hover: a skirt over a thruster glow
     const bob = Math.sin(t * 4) * 3;
     ctx.save(); ctx.translate(0, bob);
-    if (!broken) {
-      const g = ctx.createRadialGradient(0, -4, 2, 0, -4, 46); g.addColorStop(0, 'rgba(200,255,150,0.85)'); g.addColorStop(0.5, 'rgba(90,220,140,0.35)'); g.addColorStop(1, 'rgba(90,220,140,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, -2, 56, 16 + Math.sin(t * 20) * 2, 0, 0, Math.PI * 2); ctx.fill();
+    { // a broken hover unit sputters: the glow flickers dim
+      const g = ctx.createRadialGradient(0, -4, 2, 0, -4, 46); ctx.globalAlpha = broken ? 0.3 + 0.15 * Math.sin(t * 7) : 1; g.addColorStop(0, 'rgba(200,255,150,0.85)'); g.addColorStop(0.5, 'rgba(90,220,140,0.35)'); g.addColorStop(1, 'rgba(90,220,140,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, -2, 56, 16 + Math.sin(t * 20) * 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     }
     ctx.beginPath(); ctx.moveTo(-34, -LEGS_H.hover); ctx.lineTo(34, -LEGS_H.hover); ctx.lineTo(54, -16); ctx.lineTo(-54, -16); ctx.closePath(); outlineFill(metal(0, -54, 0, -16, body));
     rrect(-46, -22, 92, 10, 4); outlineFill('#1c1d21', 2);
@@ -1086,9 +1226,6 @@ function drawLegs(id, col, t, walk, broken) {
   if (id === 'biped') {
     const sw = Math.sin(walk * 2.2) * (walk ? 0.35 : 0);
     for (const [ox, ph, c] of [[-16, -sw, shade(body, -0.25)], [16, sw, body]]) {
-      if (broken && ox > 0) { // the front leg is snapped off at the knee
-        ctx.save(); ctx.translate(ox, -LEGS_H.biped); rrect(-11, 0, 22, 34, 7); outlineFill(metal(-11, 0, 11, 0, c)); ctx.restore(); continue;
-      }
       ctx.save(); ctx.translate(ox, -LEGS_H.biped); ctx.rotate(ph);
       rrect(-12, 0, 24, 40, 8); outlineFill(metal(-12, 0, 12, 0, c));
       ctx.translate(0, 38); ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); outlineFill('#2b2d33');
@@ -1099,7 +1236,7 @@ function drawLegs(id, col, t, walk, broken) {
   } else if (id === 'wheels') {
     rrect(-46, -LEGS_H.wheels + 14, 92, 18, 6); outlineFill(metal(0, -46, 0, -28, body));
     rrect(-10, -LEGS_H.wheels - 4, 20, 22, 4); outlineFill(shade(body, -0.2));
-    for (const ox of broken ? [-30] : [-30, 30]) {
+    for (const ox of [-30, 30]) {
       ctx.save(); ctx.translate(ox, -22); ctx.rotate(walk * 3);
       ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); outlineFill('#1d1e22');
       ctx.strokeStyle = '#3a3c42'; ctx.lineWidth = 3;
@@ -1108,7 +1245,6 @@ function drawLegs(id, col, t, walk, broken) {
       ctx.fillStyle = col.accent; ctx.fillRect(-2, -10, 4, 20);
       ctx.restore();
     }
-    if (broken) { ctx.save(); ctx.translate(34, -14); ctx.rotate(0.5); rrect(-4, -6, 22, 8, 3); outlineFill('#555'); ctx.restore(); }
   } else if (id === 'treads') {
     ctx.save(); if (broken) ctx.rotate(0.06);
     rrect(-58, -46, 116, 46, 22); outlineFill('#1c1d21');
@@ -1122,7 +1258,6 @@ function drawLegs(id, col, t, walk, broken) {
     ctx.restore();
   } else { // spring
     for (const [ox, c] of [[-16, shade(body, -0.25)], [16, body]]) {
-      if (broken && ox > 0) continue;
       const comp = walk ? Math.abs(Math.sin(walk * 3)) * 8 : Math.sin(t * 5) * 2;
       ctx.strokeStyle = INK; ctx.lineWidth = 9; ctx.lineJoin = 'round';
       const pts = []; for (let i = 0; i <= 7; i++) pts.push([ox + (i % 2 ? 11 : -11), -LEGS_H.spring + 8 + i * (62 - comp) / 7]);
@@ -1175,10 +1310,22 @@ function drawCore(id, col, hpFrac) {
     }
   }
 }
-function drawHead(id, col, t, isPlayer) {
-  const eye = isPlayer ? '#7ff6ea' : '#ff6a3a';
+function drawHead(id, col, t, isPlayer, off) { // off: broken down, the eye goes dark
+  const eye = off ? '#2a2d33' : isPlayer ? '#7ff6ea' : '#ff6a3a';
   ctx.save();
   if (id === 'goggle' || id === 'horn' || id === 'sensor') drawHeadMore(id, col, t, eye);
+  else if (id === 'solar') { // a flat panel on top that soaks up light
+    rrect(-24, -38, 48, 38, 10); outlineFill(metal(-24, -38, 24, 0, col.body));
+    rrect(-2, -28, 30, 11, 4); outlineFill('#101114', 2);
+    ctx.fillStyle = eye; ctx.fillRect(6, -25, 18, 5);
+    ctx.save(); ctx.translate(-4, -46); ctx.rotate(-0.12);
+    rrect(-36, -6, 72, 12, 3); outlineFill(off ? '#23262d' : '#1d3b6e', 2.5);
+    ctx.strokeStyle = off ? '#33363d' : '#6ea8ff'; ctx.lineWidth = 1.5;
+    for (let x = -24; x <= 24; x += 12) { ctx.beginPath(); ctx.moveTo(x, -5); ctx.lineTo(x, 5); ctx.stroke(); }
+    if (!off) { ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 3); ctx.fillStyle = '#cfe4ff'; ctx.fillRect(-30, -4, 14, 3); ctx.globalAlpha = 1; }
+    ctx.restore();
+    rrect(-6, -42, 12, 6, 2); outlineFill('#2a2c31', 2);
+  }
   else if (id === 'antenna') {
     ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-10, -36); ctx.quadraticCurveTo(-18 + Math.sin(t * 6) * 4, -60, -6 + Math.sin(t * 6) * 6, -78); ctx.stroke();
     ctx.fillStyle = (Math.sin(t * 8) > 0) ? eye : shade(eye, -0.5); ctx.beginPath(); ctx.arc(-6 + Math.sin(t * 6) * 6, -80, 5, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
@@ -1306,11 +1453,18 @@ function drawArm(r, col, back, sx, sy) {
   drawWeapon(arm, c, r.anim * (busy ? 6 : 1), busy ? 1 : (guarding(r) ? 0 : 0.25));
   ctx.restore();
 }
-function drawStub(sx, sy, col) {
-  ctx.save(); ctx.translate(sx, sy);
-  ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); outlineFill(shade(col.dark, -0.3));
-  ctx.strokeStyle = '#e4a03a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(4, 2); ctx.lineTo(16, 10); ctx.lineTo(20, 4); ctx.stroke();
-  ctx.strokeStyle = '#4fc3e0'; ctx.beginPath(); ctx.moveTo(2, 6); ctx.lineTo(10, 18); ctx.stroke();
+// The battery pack: a box on the robot's back with a row of lights for what's left.
+function drawCell(id, col, x, y, frac, off) {
+  const w = id === 'big' ? 30 : id === 'small' ? 20 : 25, h = id === 'big' ? 58 : id === 'small' ? 40 : 50;
+  ctx.save(); ctx.translate(x, y);
+  rrect(-w / 2, -h / 2, w, h, 6); outlineFill(metal(-w / 2, 0, w / 2, 0, id === 'eco' ? '#3f7d5a' : shade(col.dark, -0.1)));
+  rrect(-6, -h / 2 - 6, 12, 7, 2); outlineFill('#2a2c31', 2);
+  const n = 4, lit = off ? 0 : Math.ceil(clamp(frac, 0, 1) * n);
+  const lc = frac > 0.5 ? '#7cf08a' : frac > 0.25 ? '#ffd15a' : '#ff5a3c';
+  for (let i = 0; i < n; i++) {
+    const yy = h / 2 - 8 - i * ((h - 12) / n);
+    ctx.fillStyle = i < lit ? lc : '#1a1b1f'; ctx.fillRect(-w / 2 + 5, yy - 4, w - 10, Math.max(3, (h - 12) / n - 4));
+  }
   ctx.restore();
 }
 // r: a fighter or a figure {build, color, state, anim, gone, f, flash, hp, hpMax, isPlayer, walkCycle, st}
@@ -1319,9 +1473,11 @@ function drawRobot(r, x, y, sc) {
   const fl = r.flash > 0 ? r.flash * 0.75 : 0;
   const col = fl ? { body: mix(col0.body, '#ffffff', fl), accent: mix(col0.accent, '#ffffff', fl), dark: mix(col0.dark, '#ffffff', fl * 0.8) } : col0;
   const b = r.build, ap = attackPhase(r);
+  const dim = c => ({ body: shade(c.body, -0.42), accent: shade(c.accent, -0.55), dark: shade(c.dark, -0.3) }); // a broken-down part
+  const colOf = k => r.gone[k] ? dim(col) : col;
   const low = r.state === 'crouch' || r.state === 'sweep' || (r.state === 'block' && r.blockLow);
   const squash = low ? 0.58 : 1;
-  const legsH = LEGS_H[b.legs] * (r.gone.legs ? 0.8 : 1) * squash;
+  const legsH = LEGS_H[b.legs] * (r.gone.legs ? 0.92 : 1) * squash;
   const [cw, ch] = CORE_WH[b.core];
   let lean = 0, bob = 0;
   if (r.state === 'idle' || r.state === 'guard') bob = Math.sin(r.anim * 3) * 2;
@@ -1339,28 +1495,25 @@ function drawRobot(r, x, y, sc) {
   ctx.beginPath(); ctx.ellipse(x, y + 4, 70 * sc, 12 * sc, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   ctx.save(); ctx.translate(x, y - r.y); ctx.scale(sc * r.f, sc);
   ctx.save(); ctx.scale(1, squash);
-  drawLegs(b.legs, col, r.anim, r.state === 'walk' || r.state === 'guard' ? r.walkCycle : (r.state === 'dodge' || r.state === 'dash' ? r.st * 4 : 0), r.gone.legs);
+  drawLegs(b.legs, colOf('legs'), r.anim, r.state === 'walk' || r.state === 'guard' ? r.walkCycle : (r.state === 'dodge' || r.state === 'dash' ? r.st * 4 : 0), r.gone.legs);
   ctx.restore();
   ctx.translate(0, -legsH + 6 + bob); ctx.rotate(lean);
   const shF = [cw * 0.16, -ch + 22], shB = [-cw * 0.14, -ch + 18];
-  if (!r.gone.armB) drawArm(r, col, true, shB[0], shB[1]); else drawStub(shB[0], shB[1], col);
-  drawCore(b.core, col, r.hpMax ? r.hp / r.hpMax : 1);
-  // neck and head
-  if (!r.gone.head) {
-    rrect(-8, -ch - 10, 16, 14, 3); outlineFill('#2a2c31', 2);
-    ctx.save(); ctx.translate(4, -ch - 6); if (r.state === 'stun') ctx.rotate(-0.25); drawHead(b.head, col, r.anim, r.isPlayer); ctx.restore();
-  } else {
-    ctx.save(); ctx.translate(0, -ch - 2); ctx.beginPath(); ctx.arc(0, 0, 9, Math.PI, 0); outlineFill('#2a2c31', 2);
-    ctx.strokeStyle = '#e4a03a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(-10, -16); ctx.moveTo(4, -4); ctx.lineTo(12, -14); ctx.stroke(); ctx.restore();
-  }
-  if (!r.gone.armF) drawArm(r, col, false, shF[0], shF[1]); else drawStub(shF[0], shF[1], col);
+  drawArm(r, colOf('arm'), true, shB[0], shB[1]);
+  drawCell(b.cell, col, -cw * 0.5 - 6, -ch * 0.62, r.batMax ? r.bat / r.batMax : 1, r.off); // the battery pack on the back
+  drawCore(b.core, colOf('core'), r.hpMax ? r.hp / r.hpMax : 1);
+  // neck and head (a broken head droops a little and its eye goes dark)
+  rrect(-8, -ch - 10, 16, 14, 3); outlineFill('#2a2c31', 2);
+  ctx.save(); ctx.translate(4, -ch - 6); if (r.state === 'stun') ctx.rotate(-0.25); else if (r.gone.head) ctx.rotate(0.12);
+  drawHead(b.head, colOf('head'), r.anim, r.isPlayer, r.gone.head || r.off); ctx.restore();
+  drawArm(r, colOf('arm'), false, shF[0], shF[1]);
   if ((r.state === 'special' || r.state === 'super') && ap && ap.p === 'startup') { // charge glow
     const sup = r.state === 'super', gc = sup ? '255,236,140' : '120,240,255';
     const g = ctx.createRadialGradient(0, -ch / 2, 4, 0, -ch / 2, sup ? 150 : 110); g.addColorStop(0, `rgba(${gc},0.5)`); g.addColorStop(1, `rgba(${gc},0)`);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -ch / 2, 110, 0, Math.PI * 2); ctx.fill();
   }
   if (r.state === 'guard' || r.state === 'crouch') { // a faint guard plate in front
-    ctx.globalAlpha = 0.25 + (r.guardT < tune.perfect_window * headP(r).perfect ? 0.35 : 0);
+    ctx.globalAlpha = 0.25 + (r.guardT < tune.perfect_window * headAb(r).perfect ? 0.35 : 0);
     ctx.strokeStyle = '#9ff3ff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(cw * 0.2, -ch * 0.6, 80, -0.9, 0.9); ctx.stroke(); ctx.globalAlpha = 1;
   }
   ctx.restore();
@@ -1427,8 +1580,8 @@ function drawTouchFx() {
 
 // ---- HUD ---------------------------------------------------------------------------------
 function drawBar(r, left) {
-  const bw = Math.min(470, W * 0.34), x = left ? 40 : W - 40 - bw, y = 28;
-  ctx.fillStyle = 'rgba(8,9,12,0.8)'; rrect(x - 8, y - 8, bw + 16, 82, 10); ctx.fill();
+  const bw = Math.min(470, W * 0.34), x = left ? 40 : W - 40 - bw, y = 24;
+  ctx.fillStyle = 'rgba(8,9,12,0.8)'; rrect(x - 8, y - 8, bw + 16, 124, 10); ctx.fill();
   ctx.strokeStyle = '#3c3f46'; ctx.lineWidth = 2; ctx.stroke();
   text(r.name, left ? x : x + bw, y + 10, 22, r.isPlayer ? '#bff6ef' : '#ffd0b0', left ? 'left' : 'right', 800);
   if (r.concept) {
@@ -1437,33 +1590,43 @@ function drawBar(r, left) {
     rrect(cx0, y + 0, 92, 20, 6); ctx.fillStyle = ty.color; ctx.fill();
     text(ty.name + '型', cx0 + 46, y + 10.5, 14, '#101114', 'center', 900);
   }
+  // total HP = the sum of every part
   const frac = clamp(r.hp / r.hpMax, 0, 1);
-  rrect(x, y + 26, bw, 24, 5); ctx.fillStyle = '#1b1c21'; ctx.fill();
+  rrect(x, y + 24, bw, 20, 5); ctx.fillStyle = '#1b1c21'; ctx.fill();
   const fw = bw * frac, fx0 = left ? x : x + bw - fw;
   if (fw > 1) {
-    const g = ctx.createLinearGradient(0, y + 26, 0, y + 50);
+    const g = ctx.createLinearGradient(0, y + 24, 0, y + 44);
     const base = frac > 0.5 ? '#e6c24a' : frac > 0.25 ? '#e8892f' : '#e04a32';
     g.addColorStop(0, shade(base, 0.3)); g.addColorStop(1, shade(base, -0.3));
-    rrect(fx0, y + 26, fw, 24, 5); ctx.fillStyle = g; ctx.fill();
+    rrect(fx0, y + 24, fw, 20, 5); ctx.fillStyle = g; ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2;
-  for (let i = 1; i < 10; i++) { const xx = x + bw * i / 10; ctx.beginPath(); ctx.moveTo(xx, y + 27); ctx.lineTo(xx, y + 49); ctx.stroke(); }
-  rrect(x, y + 26, bw, 24, 5); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-  // energy
-  const ew = bw * 0.55, ex = left ? x : x + bw - ew;
-  rrect(ex, y + 56, ew, 12, 4); ctx.fillStyle = '#16171b'; ctx.fill();
-  const full = r.energy >= 100;
-  if (r.energy > 0) { rrect(left ? ex : ex + ew * (1 - r.energy / 100), y + 56, ew * r.energy / 100, 12, 4); ctx.fillStyle = full ? (Math.sin(state.t * 10) > 0 ? '#8ff6ff' : '#3fd2e6') : '#2a9fb0'; ctx.fill(); }
-  text(full ? '必殺OK' : '必殺', left ? ex + ew + 10 : ex - 10, y + 62, 16, full ? '#8ff6ff' : '#7d8a95', left ? 'left' : 'right', 700);
-  // parts: four small marks, dark when broken
-  const keys = [['head', '頭'], ['armF', '腕'], ['armB', '腕'], ['legs', '脚']];
+  rrect(x, y + 24, bw, 20, 5); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
+  // the four parts, each with its own small gauge
+  const keys = [['head', '頭'], ['core', '胴'], ['arm', '腕'], ['legs', '脚']];
+  const pw = (bw - 3 * 8) / 4;
   keys.forEach(([k, label], i) => {
-    const px = left ? x + bw - 4 - (3 - i) * 30 - 24 : x + 4 + i * 30, py = y + 54;
-    const maxv = k === 'head' ? headP(r).hp : k === 'legs' ? tune.legs_hp : tune.arm_hp;
-    const fr = r.gone[k] ? 0 : clamp(r.php[k] / maxv, 0, 1);
-    rrect(px, py, 24, 16, 3); ctx.fillStyle = r.gone[k] ? '#2a1414' : mix('#7a2b22', '#3f8f6a', fr); ctx.fill();
-    text(label, px + 12, py + 8.5, 12, r.gone[k] ? '#6d3a3a' : '#e9f2ee', 'center', 800);
+    const px = x + i * (pw + 8), py = y + 50;
+    const fr = r.gone[k] ? 0 : clamp(r.php[k] / r.pmax[k], 0, 1);
+    rrect(px, py, pw, 24, 4); ctx.fillStyle = r.gone[k] ? '#2a1414' : '#15161a'; ctx.fill();
+    if (fr > 0) { rrect(px, py, Math.max(6, pw * fr), 24, 4); ctx.fillStyle = fr > 0.5 ? '#3f8f6a' : fr > 0.25 ? '#a8852c' : '#9a3a2c'; ctx.fill(); }
+    text(r.gone[k] ? label + ' 故障' : label, px + pw / 2, py + 12.5, 18, r.gone[k] ? '#d26a5a' : '#eef4f1', 'center', 800);
   });
+  // one row: the special gauge, then the battery (same order on both sides so it reads the same)
+  const ry = y + 82, gx = x + 46, ew = bw * 0.36;
+  text('必殺', x, ry + 11, 18, r.energy >= 100 ? '#8ff6ff' : '#8d97a0', 'left', 800);
+  rrect(gx, ry + 4, ew, 14, 4); ctx.fillStyle = '#16171b'; ctx.fill();
+  if (r.energy > 0) { rrect(gx, ry + 4, ew * Math.min(1, r.energy / 100), 14, 4); ctx.fillStyle = r.energy >= 100 ? '#8ff6ff' : '#2a9fb0'; ctx.fill(); }
+  const bx = gx + ew + 60, bwid = bw - (bx - x) - 66, bh = 22;
+  const bf = clamp(r.bat / r.batMax, 0, 1), bc = bf > 0.5 ? '#6fe07e' : bf > 0.25 ? '#ffd15a' : '#ff5a3c';
+  text('電池', bx - 8, ry + 11, 18, bf <= 0.25 ? '#ff9a7a' : '#c9d4cf', 'right', 800);
+  rrect(bx, ry, bwid, bh, 5); ctx.fillStyle = '#121316'; ctx.fill();
+  if (bf > 0) {
+    const pulse = bf <= 0.25 && !r.off ? 0.65 + 0.35 * Math.sin(state.t * 3) : 1; // a slow pulse when low
+    ctx.globalAlpha = pulse; rrect(bx + 3, ry + 3, Math.max(4, (bwid - 6) * bf), bh - 6, 3); ctx.fillStyle = bc; ctx.fill(); ctx.globalAlpha = 1;
+  }
+  rrect(bx, ry, bwid, bh, 5); ctx.strokeStyle = '#cfd6dc'; ctx.lineWidth = 2; ctx.stroke();
+  rrect(bx + bwid, ry + 6, 5, 10, 2); ctx.fillStyle = '#cfd6dc'; ctx.fill(); // the battery nub
+  text(r.off ? '0%' : Math.ceil(bf * 100) + '%', x + bw, ry + 11, 18, r.off || bf <= 0.25 ? '#ff7a5a' : '#c9d4cf', 'right', 800);
 }
 
 // ---- Scenes ------------------------------------------------------------------------------
@@ -1471,7 +1634,7 @@ let scene, state;
 function reset() { // a fresh league
   seed = Number(params.get('seed')) || CONFIG.seed;
   unlocked = new Set(SLOTS.flatMap(k => PARTS[k].filter(p => !p.locked).map(p => k + ':' + p.id)));
-  playerBuild = { head: 'antenna', core: 'box', arm: 'claw', legs: 'biped' };
+  playerBuild = { head: 'antenna', core: 'box', arm: 'claw', legs: 'biped', cell: 'std' };
   league = 0;
   state = { t: 0, score: 0, gained: '', slot: 2, garageT: 0, tutSeen: false, shots: [] };
   resetFx();
@@ -1482,7 +1645,7 @@ function startFight() {
   const p = makeFighter({ ...playerBuild }, PLAYER_COLOR, W * 0.3, 1, 'あなた', true);
   const o = makeFighter(rv.build, rv.color, W * 0.7, -1, rv.name, false, rv.ai);
   state.p = p; state.o = o; state.intro = 1.4; state.koT = -1; state.winner = null; state.t = 0;
-  state.shots = []; state.clock = tune.round_time; state.timeUp = false;
+  state.shots = []; state.clock = tune.round_time; state.timeUp = false; state.batOut = null;
   state.tut = !state.tutSeen && league === 0; state.tutDid = {}; state.tutI = 0;
   events.push({ kind: 'fight', rival: rv.name });
 }
@@ -1496,7 +1659,7 @@ function cyclePart(slot, d) {
 }
 function tapIn(g, x, y, w, h) { return g.x >= x && g.x <= x + w && g.y >= y && g.y <= y + h; }
 function garageLayout() {
-  const panelX = Math.max(W * 0.5, 600), rows = SLOTS.map((k, i) => ({ k, x: panelX, y: 120 + i * 74, w: W - panelX - 40, h: 62 }));
+  const panelX = Math.max(W * 0.5, 600), rows = SLOTS.map((k, i) => ({ k, x: panelX, y: 104 + i * 62, w: W - panelX - 40, h: 54 }));
   return { panelX, rows, robotX: panelX * 0.5, robotY: 560, door: { x: panelX, y: 600, w: W - panelX - 40, h: 76 } };
 }
 function robotSlotAt(g, L) { // tap on the robot itself picks that part
@@ -1505,11 +1668,12 @@ function robotSlotAt(g, L) { // tap on the robot itself picks that part
   if (g.y > y - legsH && g.y < y + 10 && Math.abs(g.x - x) < 90) return 'legs';
   if (g.y > y - legsH - ch - 70 * sc && g.y < y - legsH - ch && Math.abs(g.x - x) < 60) return 'head';
   if (g.y > y - legsH - ch && g.y < y - legsH && g.x > x + cw * 0.2 && g.x < x + 190) return 'arm';
+  if (g.y > y - legsH - ch && g.y < y - legsH && g.x < x - cw / 2 + 10 && g.x > x - cw / 2 - 70) return 'cell';
   if (g.y > y - legsH - ch && g.y < y - legsH && Math.abs(g.x - x) < cw / 2 + 10) return 'core';
   return null;
 }
 function figureOf(build, color, isPlayer) {
-  return { build, color, isPlayer, state: 'idle', st: 0, anim: 0.4, gone: { head: false, armF: false, armB: false, legs: false }, f: 1, flash: 0, hp: 1, hpMax: 1, y: 0, walkCycle: 0, guardT: 9 };
+  return { build, color, isPlayer, state: 'idle', st: 0, anim: 0.4, gone: { head: false, core: false, arm: false, legs: false }, f: 1, flash: 0, hp: 1, hpMax: 1, bat: 1, batMax: 1, y: 0, walkCycle: 0, guardT: 9 };
 }
 const scenes = {
   figures: {
@@ -1517,7 +1681,7 @@ const scenes = {
     draw() {
       drawArena(0); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, W, H);
       const list = [['あなた（最初の組み）', playerBuild, PLAYER_COLOR, true], ...RIVALS.map(r => [r.name, r.build, r.color, false]),
-        ['ごほうび部品', { head: 'goggle', core: 'bull', arm: 'saw', legs: 'gyaku' }, PLAYER_COLOR, true]];
+        ['ごほうび部品', { head: 'solar', core: 'bull', arm: 'saw', legs: 'gyaku', cell: 'eco' }, PLAYER_COLOR, true]];
       list.forEach(([name, b, c, pl], i) => {
         const x = W * (i + 0.5) / list.length;
         const fig = figureOf(b, c, pl); fig.f = i % 2 ? -1 : 1;
@@ -1545,8 +1709,10 @@ const scenes = {
       text('UNDERGROUND BOT LEAGUE', 0, 86, 22, '#d6a83c', 'center', 800);
       ctx.restore();
       const cx = W / 2, cy = 296, x0 = cx - 500, x1 = cx + 20;
-      ctx.fillStyle = 'rgba(8,9,12,0.74)'; rrect(cx - 520, cy - 24, 1040, 236, 12); ctx.fill();
-      ctx.strokeStyle = '#33363d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy + 200); ctx.stroke();
+      ctx.fillStyle = 'rgba(8,9,12,0.74)'; rrect(cx - 520, cy - 24, 1040, 300, 12); ctx.fill();
+      ctx.strokeStyle = '#33363d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy + 222); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 500, cy + 234); ctx.lineTo(cx + 500, cy + 234); ctx.stroke();
+      text('頭・胴・腕・脚に それぞれ体力  ・  こわれると 故障して弱る  ・  電池が切れたら 負け', cx, cy + 256, 18, '#d8e8a8', 'center', 800);
       text('左がわ  うごく・まもる', x0 + 20, cy, 20, '#9ff3ff', 'left', 900);
       text('右がわ  こうげき', x1 + 20, cy, 20, '#ffcf9a', 'left', 900);
       const L = CONTROLS.filter(c => c[0] === '左'), R = CONTROLS.filter(c => c[0] === '右');
@@ -1563,8 +1729,8 @@ const scenes = {
       state.garageT += dt; state.t += dt; state.partPop = Math.max(0, (state.partPop || 0) - dt); state.warn = Math.max(0, (state.warn || 0) - dt);
       const L = garageLayout();
       const go = () => { if (fightReady()) { sfx.bell(); startFight(); scene = 'versus'; state.vsT = 0; } else { state.warn = 1.2; sfx.uiBack(); } };
-      if (pressed('ArrowUp')) { state.slot = (state.slot + 3) % 4; sfx.ui(); }
-      if (pressed('ArrowDown')) { state.slot = (state.slot + 1) % 4; sfx.ui(); }
+      if (pressed('ArrowUp')) { state.slot = (state.slot + SLOTS.length - 1) % SLOTS.length; sfx.ui(); }
+      if (pressed('ArrowDown')) { state.slot = (state.slot + 1) % SLOTS.length; sfx.ui(); }
       if (pressed('ArrowLeft')) cyclePart(SLOTS[state.slot], -1);
       if (pressed('ArrowRight')) cyclePart(SLOTS[state.slot], 1);
       if (pressed('Enter') || pressed('Space')) go();
@@ -1610,7 +1776,8 @@ const scenes = {
       const sc = 1.45, b = playerBuild, legsH = LEGS_H[b.legs] * sc, ch = CORE_WH[b.core][1] * sc, cw = CORE_WH[b.core][0] * sc;
       const sel = SLOTS[state.slot];
       const box = sel === 'legs' ? [L.robotX - 95, L.robotY - legsH - 4, 190, legsH + 14] : sel === 'core' ? [L.robotX - cw / 2 - 12, L.robotY - legsH - ch, cw + 24, ch + 10]
-        : sel === 'head' ? [L.robotX - 50, L.robotY - legsH - ch - 90, 110, 92] : [L.robotX + cw * 0.12, L.robotY - legsH - ch - 10, 200, ch * 0.9];
+        : sel === 'head' ? [L.robotX - 50, L.robotY - legsH - ch - 90, 110, 92]
+        : sel === 'cell' ? [L.robotX - cw / 2 - 62, L.robotY - legsH - ch * 0.62 - 56, 70, 100] : [L.robotX + cw * 0.12, L.robotY - legsH - ch - 10, 200, ch * 0.9];
       ctx.strokeStyle = Math.sin(t * 6) > 0 ? '#7ff6ea' : '#3fbfb2'; ctx.lineWidth = 4; ctx.setLineDash([14, 10]);
       rrect(box[0], box[1], box[2], box[3], 10); ctx.stroke(); ctx.setLineDash([]);
       text('ガレージ', 116, 40, 34, '#f3e3c0', 'left', 900);
@@ -1633,10 +1800,11 @@ const scenes = {
         const on = state.slot === i, p = part(r.k, playerBuild[r.k]);
         rrect(r.x, r.y, r.w, r.h, 10); ctx.fillStyle = on ? '#1f3a37' : '#1b1c21'; ctx.fill();
         ctx.strokeStyle = on ? '#5fe0d2' : '#33363d'; ctx.lineWidth = on ? 3 : 2; ctx.stroke();
-        text(SLOT_NAME[r.k], r.x + 26, r.y + r.h / 2, 24, on ? '#7ff6ea' : '#8b8f97', 'center', 900);
-        text(p.name, r.x + 58, r.y + 22, 24, '#f2ecdf', 'left', 800);
-        text(p.note + `  重さ${p.wt}`, r.x + 58, r.y + 46, 15, '#a9a296', 'left', 600);
-        if (p.type) { const ty = TYPES[p.type], cx1 = r.x + r.w - 100; rrect(cx1, r.y + 5, 84, 18, 6); ctx.fillStyle = ty.color; ctx.fill(); text(ty.name, cx1 + 42, r.y + 14.5, 13, '#101114', 'center', 900); }
+        text(SLOT_NAME[r.k], r.x + 26, r.y + r.h / 2, r.k === 'cell' ? 19 : 24, on ? '#7ff6ea' : '#8b8f97', 'center', 900);
+        text(p.name, r.x + 58, r.y + 19, 22, '#f2ecdf', 'left', 800);
+        const amount = r.k === 'cell' ? `容量${p.cap}` : `体力${Math.round(p.hp * tune.part_hp_mul)}`;
+        text(`${amount}・重さ${p.wt}  ${p.note}`, r.x + 58, r.y + 41, 14, '#a9a296', 'left', 600);
+        if (p.type) { const ty = TYPES[p.type], cx1 = r.x + r.w - 100; rrect(cx1, r.y + 4, 84, 18, 6); ctx.fillStyle = ty.color; ctx.fill(); text(ty.name, cx1 + 42, r.y + 13.5, 13, '#101114', 'center', 900); }
         const n = PARTS[r.k].filter(q => unlocked.has(r.k + ':' + q.id));
         n.forEach((q, j) => { ctx.fillStyle = q.id === p.id ? '#7ff6ea' : '#3d4047'; ctx.beginPath(); ctx.arc(r.x + r.w - 24 - (n.length - 1 - j) * 14, r.y + r.h / 2, 4.5, 0, Math.PI * 2); ctx.fill(); });
         if (on) { // arrows that also cycle on tap
@@ -1645,20 +1813,20 @@ const scenes = {
         }
       });
       // stat bars
-      const st = buildStats(playerBuild), sy = 432;
-      const bars = [['パワー', st.power], ['速さ', st.speed], ['かたさ', st.tough], ['ため', st.charge]];
+      const st = buildStats(playerBuild), sy = 426;
+      const bars = [['パワー', st.power], ['速さ', st.speed], ['かたさ', st.tough], ['ため', st.charge], ['電池', st.battery]];
       bars.forEach(([n, v], i) => {
-        const y = sy + i * 30, bx = L.panelX + 90, bw = L.rows[0].w - 100;
+        const y = sy + i * 28, bx = L.panelX + 90, bw = L.rows[0].w - 100;
         text(n, L.panelX, y, 18, '#cfc7b8', 'left', 700);
         rrect(bx, y - 8, bw, 16, 5); ctx.fillStyle = '#1d1e23'; ctx.fill();
         rrect(bx, y - 8, bw * clamp(v, 0.05, 1), 16, 5); ctx.fillStyle = '#d6a83c'; ctx.fill();
       });
-      const wy = sy + 4 * 30, wbx = L.panelX + 90, wbw = L.rows[0].w - 100, cap = tune.weight_cap, over = st.wt > cap;
+      const wy = sy + 5 * 28 + 2, wbx = L.panelX + 90, wbw = L.rows[0].w - 100, cap = tune.weight_cap, over = st.wt > cap;
       text('重さ', L.panelX, wy, 18, over ? '#ff7a5a' : '#cfc7b8', 'left', 700);
       rrect(wbx, wy - 8, wbw, 16, 5); ctx.fillStyle = '#1d1e23'; ctx.fill();
       rrect(wbx, wy - 8, wbw * clamp(st.wt / (cap * 1.2), 0, 1), 16, 5); ctx.fillStyle = over ? '#e04a32' : '#8aa0b0'; ctx.fill();
       const capX = wbx + wbw / 1.2; ctx.strokeStyle = '#ff7a5a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(capX, wy - 13); ctx.lineTo(capX, wy + 13); ctx.stroke();
-      text(`${st.wt} / ${cap}`, wbx + wbw, wy - 20, 15, over ? '#ff7a5a' : '#a9a296', 'right', 700);
+      text(`${st.wt} / ${cap}`, wbx + wbw, wy + 20, 15, over ? '#ff7a5a' : '#a9a296', 'right', 700);
       // the door sign: go fight
       const d = L.door, ok = fightReady();
       rrect(d.x, d.y, d.w, d.h, 12); ctx.fillStyle = ok ? '#7a2a1e' : '#3a2522'; ctx.fill(); ctx.strokeStyle = ok ? '#f0a35a' : '#6b4a44'; ctx.lineWidth = 3; ctx.stroke();
@@ -1683,6 +1851,7 @@ const scenes = {
       textStroke('VS', W / 2, H / 2 - 40, 120 * (0.6 + 0.4 * e), '#f7e6c6', '#0c0d10', 14);
       textStroke(`${rv.title}  ${rv.name}`, W * 0.76, 640, 34, '#ffd0b0', '#0c0d10', 8);
       textStroke('あなた', W * 0.24, 640, 34, '#bff6ef', '#0c0d10', 8);
+      if (e >= 1) textStroke('うごくほど 電池がへる ・ 電池が切れたら 負け', W / 2, 92, 26, '#d8e8a8', '#0c0d10', 6);
     },
   },
   play: {
@@ -1696,14 +1865,20 @@ const scenes = {
       if (state.intro > 0) { state.intro -= dt; p.want = { guard: false, walk: 0 }; updateFighter(p, o, dt); updateFighter(o, p, dt); updateFx(dt); return; }
       if (state.koT < 0) {
         playerControl(p, o); aiThink(o, p, dt);
+        if (!state.tut) { batteryTick(p, dt); batteryTick(o, dt); } // the first lesson doesn't drain
         state.clock -= dt;
-        if (state.clock <= 0) { // time: the one with more of their body left wins
+        if (state.clock <= 0) { // time: more body left wins, and the battery settles a near tie
           state.clock = 0; state.timeUp = true; state.koT = 0;
-          state.winner = p.hp / p.hpMax >= o.hp / o.hpMax ? p : o; sfx.bell();
+          const sc = r => r.hp / r.hpMax + 0.25 * r.bat / r.batMax;
+          state.winner = sc(p) >= sc(o) ? p : o; sfx.bell();
           events.push({ kind: 'timeup', winner: state.winner.name });
         }
       } else { p.want = { guard: false, walk: 0 }; o.want = { guard: false, walk: 0 }; }
       updateFighter(p, o, dt); updateFighter(o, p, dt); updateShots(dt);
+      if (state.koT < 0 && (p.bat <= 0 || o.bat <= 0)) { // out of power: if both, the one with more body left stands
+        const loser = p.bat <= 0 && o.bat <= 0 ? (p.hp / p.hpMax < o.hp / o.hpMax ? p : o) : p.bat <= 0 ? p : o;
+        batteryOut(loser, loser === p ? o : p);
+      }
       if (p.state !== 'ko' && o.state !== 'ko') pushApart(p, o);
       updateFx(dt);
       if (state.tut) {
@@ -1720,7 +1895,10 @@ const scenes = {
             league++;
             if (league >= RIVALS.length) { state.gained = 'チャンピオン！'; scene = 'results'; state.endT = 0; events.push({ kind: 'champion' }); }
             else { scene = 'win'; state.endT = 0; }
-          } else { scene = 'over'; state.endT = 0; state.gained = state.timeUp ? `${RIVALS[league].name} に判定でまけた` : `${RIVALS[league].name} にやられた`; }
+          } else {
+            scene = 'over'; state.endT = 0;
+            state.gained = state.batOut === p ? '電池が切れて 止まってしまった' : state.timeUp ? `${RIVALS[league].name} に判定でまけた` : `${RIVALS[league].name} にやられた`;
+          }
         }
       }
     },
@@ -1742,16 +1920,19 @@ const scenes = {
       const secs = Math.ceil(state.clock);
       textStroke(String(secs), W / 2, 50, 48, secs <= 10 ? '#ff8a6a' : '#f3e3c0', '#0c0d10', 8);
       text(RIVALS[Math.min(league, RIVALS.length - 1)].title, W / 2, 92, 18, '#d6a83c', 'center', 900);
-      if (state.intro > 0) {
+      if (state.intro > 0 && scene === 'play') { // the pause card covers it otherwise
         const s = state.intro > 0.6 ? 'READY' : 'FIGHT!';
         textStroke(s, W / 2, H / 2 - 40, state.intro > 0.6 ? 80 : 110, s === 'READY' ? '#f3e3c0' : '#ffcf6a', '#0c0d10', 14);
       }
-      if (state.koT >= 0 && scene === 'play') textStroke(state.timeUp ? 'TIME' : 'K.O.', W / 2, H / 2 - 40, 140, '#ffcf6a', '#2a0a05', 18);
-      if (state.tut && state.tutI < TUT.length && state.intro <= 0 && state.koT < 0) {
+      if (state.koT >= 0 && scene === 'play') {
+        const big = state.batOut ? '電池切れ' : state.timeUp ? 'TIME' : 'K.O.';
+        textStroke(big, W / 2, H / 2 - 40, state.batOut ? 110 : 140, '#ffcf6a', '#2a0a05', 18);
+      }
+      if (state.tut && state.tutI < TUT.length && state.intro <= 0 && state.koT < 0 && scene === 'play') {
         const h = TUT[state.tutI], s = lastInput === 'keys' ? h.keys : h.touch;
         ctx.fillStyle = 'rgba(8,9,12,0.75)'; ctx.font = `800 26px ${FONT}`; const tw = ctx.measureText(s).width;
-        rrect(W / 2 - tw / 2 - 24, 124, tw + 48, 52, 12); ctx.fill(); ctx.strokeStyle = '#5fe0d2'; ctx.lineWidth = 2; ctx.stroke();
-        text(s, W / 2, 150, 26, '#e8fffb', 'center', 800);
+        rrect(W / 2 - tw / 2 - 24, 146, tw + 48, 52, 12); ctx.fill(); ctx.strokeStyle = '#5fe0d2'; ctx.lineWidth = 2; ctx.stroke();
+        text(s, W / 2, 172, 26, '#e8fffb', 'center', 800);
       }
       drawTouchFx();
     },
@@ -1811,8 +1992,28 @@ function drawRotate() {
   textStroke('iPhoneを 横向きにしてね', W / 2, H / 2 + 120, 54, '#fff', '#000', 8);
 }
 
+// ---- Test keys (?test only, for checking motion): F freeze, . one step, / slow 1x→1/4→1/10,
+// 1 both batteries to 8%, 2 rival down to 1 HP, 3 rival legs+arm broken, 4 your head+arm broken
+const TEST = params.has('test');
+let testFrozen = false, testSlow = 1, testN = 0;
+function testKeys() {
+  if (pressed('KeyF')) testFrozen = !testFrozen;
+  if (pressed('Slash')) testSlow = testSlow === 1 ? 4 : testSlow === 4 ? 10 : 1;
+  if (scene !== 'play' || !state.p) return;
+  const { p, o } = state;
+  if (pressed('Digit1')) for (const r of [p, o]) r.bat = r.batMax * 0.08;
+  if (pressed('Digit2')) { for (const k of PART_KEYS) if (!o.gone[k]) o.php[k] = 0.25; o.hp = PART_KEYS.reduce((t, k) => t + o.php[k], 0); }
+  const brk = (r, ks) => { for (const k of ks) if (!r.gone[k]) breakPart(r, k); r.hp = PART_KEYS.reduce((t, k) => t + r.php[k], 0); };
+  if (pressed('Digit3')) brk(o, ['legs', 'arm']);
+  if (pressed('Digit4')) brk(p, ['head', 'arm']);
+}
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
 function step() {
+  if (TEST) {
+    testKeys();
+    const skip = testFrozen ? !pressed('Period') : testSlow > 1 && (testN++ % testSlow) !== 0;
+    if (skip) { hit.clear(); gestures.length = 0; return; }
+  }
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
   for (const t of touches.values()) updateTouchMode(t);
   if (portrait && !CHEAP && scene === 'play') scene = 'pause';
@@ -1834,6 +2035,7 @@ function drawFrame() {
   const show = SHELF_SCENES.has(scene) || (portrait && !CHEAP);
   if (show !== shelfShown) { shelfShown = show; shelfLink.style.display = show ? 'flex' : 'none'; }
   if (portrait && !CHEAP && !params.get('scene')) drawRotate(); else scenes[scene].draw();
+  if (TEST) text(`TEST ${testFrozen ? '停止中（. で1コマ）' : testSlow > 1 ? '1/' + testSlow : ''}`, W / 2, H - 8, 13, '#ff0', 'center', 700);
 }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
