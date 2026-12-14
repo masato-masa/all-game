@@ -8,7 +8,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
-| つみきタンク | アクション（戦車の撃ち合い） | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/tsumiki-tank/ | [all-game](https://github.com/masato-masa/all-game/tree/main/tsumiki-tank)（このリポジトリ内。開発は非公開の tsumiki-tank） |
+| ねこタンク | アクション（猫タンクの鈴の撃ち合い） | 試作を公開中（絵と音は仮） | 2026-12-15 | https://masato-masa.github.io/all-game/tsumiki-tank/ | [all-game](https://github.com/masato-masa/all-game/tree/main/tsumiki-tank)（このリポジトリ内。開発は非公開の tsumiki-tank） |
 | ロボアリーナ | アクション（ロボット対戦） | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-arena/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-arena)（このリポジトリ内。開発は非公開の robo-arena） |
 | にゃんデバッグ | ひとりで考える論理パズル | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/nyan-debug/ | [all-game](https://github.com/masato-masa/all-game/tree/main/nyan-debug)（このリポジトリ内。開発は非公開の nyan-debug） |
 | ロボガレージ | カード・対戦・戦略 | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-garage/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-garage)（このリポジトリ内。開発は非公開の robo-garage） |
