@@ -837,7 +837,7 @@ function sceneButtons() {
   }
   if (scene === 'clear') {
     if (sceneT < 0.45) return [];
-    const y = clearBox().top + 310;
+    const y = clearBox().top + 326;
     return [
       { x: cx, y, w: 400, h: 92, label: 'つぎの ステージ', act: nextStage, main: true, delay: 0.45 },
       { x: cx, y: y + 108, w: 400, h: 80, label: `かいぞう（ねじ ${saved.screws}）`, act: () => openGarage('clear'), small: true, delay: 0.45 },
@@ -1329,22 +1329,22 @@ function drawClear() {
   ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy, 520, 500); ctx.globalAlpha = 1;
   ctx.restore();
   const tk = easeBack((sceneT - 0.08) / 0.4);
-  ctx.save(); ctx.translate(W / 2, top + 70); ctx.scale(tk, tk);
+  ctx.save(); ctx.translate(W / 2, top + 90); ctx.scale(tk, tk);
   textStroke('クリア！', 0, 0, 96, '#ffe27a', '#6b3a12', 16);
   ctx.restore();
   // screws count up, then the bonus line
   const n = Math.round(state.got * easeOut((sceneT - 0.3) / 0.5));
   if (sceneT > 0.25) {
-    drawScrewIcon(W / 2 - 92, top + 168, 22);
-    text(`ねじ +${n}`, W / 2 - 60, top + 170, 38, INK, 'left', 900);
+    drawScrewIcon(W / 2 - 92, top + 186, 22);
+    text(`ねじ +${n}`, W / 2 - 60, top + 188, 38, INK, 'left', 900);
   }
-  if (run.lifeUp && sceneT > 0.6) text('ライフ +1', W / 2, top + 222, 30, '#8a3a22', 'center', 900);
+  if (run.lifeUp && sceneT > 0.6) text('ライフ +1', W / 2, top + 236, 30, '#8a3a22', 'center', 900);
 }
 function drawOver() {
   const cy = H * 0.45;
   const pk = easeBack(sceneT / 0.35);
-  ctx.save(); ctx.translate(W / 2, cy + 40); ctx.scale(0.9 + 0.1 * pk, 0.9 + 0.1 * pk); ctx.translate(-W / 2, -(cy + 40));
-  ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy + 40, 520, 560); ctx.globalAlpha = 1;
+  ctx.save(); ctx.translate(W / 2, cy + 20); ctx.scale(0.9 + 0.1 * pk, 0.9 + 0.1 * pk); ctx.translate(-W / 2, -(cy + 20));
+  ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy + 20, 520, 510); ctx.globalAlpha = 1;
   ctx.restore();
   textStroke('ゲームオーバー', W / 2, cy - 170, 56, '#fff8ea', INK, 12);
   text(`ステージ ${run.stage + 1} まで きた`, W / 2, cy - 102, 28, INK);
