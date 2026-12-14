@@ -1,169 +1,87 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// にゃんデバッグ: the machine, its bugs, and the reasoning the stars are measured against.
-// No DOM here: index.html draws, this file decides. Loads in the page and in node.
-(function (root) {
-  'use strict';
+// Question: 「どこで変になったかを試しながら絞りこむ」楽しさが、開発の言葉なしで伝わるか（伝言ゲーム／味見キッチン）
+// Date: 2026-12-14
+// The rules of both trial games, with no drawing. index.html draws them.
+window.Logic = (() => {
+  // ---- ねこの伝言ゲーム: a picture card is a kind and a colour ----
+  const KINDS = [
+    { e: '🐟', n: 'さかな' }, { e: '🐭', n: 'ねずみ' }, { e: '🧶', n: 'けいと' }, { e: '🦋', n: 'ちょうちょ' },
+  ];
+  const COLORS = [
+    { n: 'あか', bg: '#fbd3cf', ink: '#c9443b' },
+    { n: 'あお', bg: '#cfe3f7', ink: '#2f74b8' },
+    { n: 'きいろ', bg: '#fbeaa8', ink: '#a07800' },
+  ];
+  const card = (k, c) => ({ k, c });
+  const same = (a, b) => a.k === b.k && a.c === b.c;
+  const cardName = x => `${COLORS[x.c].n}い ${KINDS[x.k].n}`;
 
-  const COLORS = ['きじトラ', 'ちゃトラ', 'はいいろ'];
-  const ROOMS = ['まどべ', 'こたつ', 'ひだまり', 'ダンボール'];
-  const W_MIN = 1, W_MAX = 6;
-
-  // A gate: { a: 'w', v: 4 } asks "おもさ 4kg 以上？"; { a: 'c', v: 1 } asks "ちゃトラ？".
-  // yes / no: a gate index (number) or a room ('R0'..'R3').
-  function ask(g, cat) { return g.a === 'w' ? cat.w >= g.v : cat.c === g.v; }
-  function gateText(g) { return g.a === 'w' ? `おもさ ${g.v}kg 以上？` : `${COLORS[g.v]}？`; }
-
-  // Apply one bug to a copy of the spec. A bug: { g, k, x }.
-  //   k 'flip'  はい と いいえ が逆
-  //   k 'shift' くらべる数がずれている (x = the number it really uses)
-  //   k 'look'  見る色がちがう (x = the colour it really looks for)
-  //   k 'wire'  はい(x.side='yes') / いいえ の先が別の部屋 (x.room)
-  function withBug(gates, bug) {
-    const out = gates.map(g => Object.assign({}, g));
-    if (!bug) return out;
-    const g = out[bug.g];
-    if (bug.k === 'flip') { const t = g.yes; g.yes = g.no; g.no = t; }
-    else if (bug.k === 'shift' || bug.k === 'look') g.v = bug.x;
-    else if (bug.k === 'wire') g[bug.x.side] = bug.x.room;
-    return out;
-  }
-
-  // Run one cat. Returns { room, trace: [{ g, yes }] }.
-  function run(gates, cat) {
-    let at = 0; const trace = [];
-    for (let guard = 0; guard < 16; guard++) {
-      const g = gates[at], yes = ask(g, cat);
-      trace.push({ g: at, yes });
-      const next = yes ? g.yes : g.no;
-      if (typeof next === 'string') return { room: next, trace };
-      at = next;
+  // A cat's quirk turns the card it hears into another one.
+  function apply(r, x) {
+    switch (r.t) {
+      case 'color': return x.c === r.from ? card(x.k, r.to) : x;
+      case 'colorAll': return card(x.k, r.to);
+      case 'kindColor': return x.k === r.from ? card(x.k, r.to) : x;
+      case 'kind': return x.k === r.from ? card(r.to, x.c) : x;
+      case 'kindAll': return card(r.to, x.c);
+      case 'colorKind': return x.c === r.from ? card(r.to, x.c) : x;
     }
-    return { room: 'R0', trace };
+    return x;
   }
-
-  function allCats() {
-    const cats = [];
-    for (let c = 0; c < COLORS.length; c++) for (let w = W_MIN; w <= W_MAX; w++) cats.push({ c, w });
-    return cats;
-  }
-
-  function roomsOf(gates) {
-    const set = new Set();
-    gates.forEach(g => [g.yes, g.no].forEach(n => { if (typeof n === 'string') set.add(n); }));
-    return [...set].sort();
-  }
-
-  // Every single bug a player can name on this stage's machine, for the kinds the stage allows.
-  function bugsFor(stage) {
-    const gates = stage.gates, rooms = roomsOf(gates), out = [];
-    gates.forEach((g, i) => {
-      if (stage.kinds.includes('flip')) out.push({ g: i, k: 'flip' });
-      if (g.a === 'w' && stage.kinds.includes('shift')) {
-        for (const d of [-1, 1]) { const x = g.v + d; if (x > W_MIN && x <= W_MAX) out.push({ g: i, k: 'shift', x }); }
-      }
-      if (g.a === 'c' && stage.kinds.includes('look')) {
-        for (let x = 0; x < COLORS.length; x++) if (x !== g.v) out.push({ g: i, k: 'look', x });
-      }
-      if (stage.kinds.includes('wire')) {
-        for (const side of ['yes', 'no']) {
-          if (typeof g[side] !== 'string') continue;
-          for (const room of rooms) if (room !== g[side]) out.push({ g: i, k: 'wire', x: { side, room } });
-        }
-      }
-    });
-    return out;
-  }
-
-  function bugKey(b) {
-    return b.k === 'wire' ? `${b.g}:wire:${b.x.side}:${b.x.room}` : `${b.g}:${b.k}:${b.x === undefined ? '' : b.x}`;
-  }
-
-  // What a bug does to every cat: the fingerprint two bugs share when no test can tell them apart.
-  function fingerprint(stage, bug) {
-    const m = withBug(stage.gates, bug);
-    return allCats().map(c => run(m, c).room).join('');
-  }
-
-  // One test's outcome under a bug: the room, and the probe's reading ('-' when the cat did not
-  // pass that gate).
-  function outcome(stage, bug, cat, probe) {
-    const r = run(withBug(stage.gates, bug), cat);
-    let p = '';
-    if (probe !== null && probe !== undefined) {
-      const hit = r.trace.find(t => t.g === probe);
-      p = hit ? (hit.yes ? 'Y' : 'N') : '-';
+  function ruleText(r) {
+    const K = KINDS, C = COLORS;
+    switch (r.t) {
+      case 'color': return `${C[r.from].n}を ${C[r.to].n}と聞きまちがえる`;
+      case 'colorAll': return `色は なんでも ${C[r.to].n}に聞こえる`;
+      case 'kindColor': return `${K[r.from].n}のときだけ 色を ${C[r.to].n}と聞く`;
+      case 'kind': return `${K[r.from].n}を ${K[r.to].n}と聞きまちがえる`;
+      case 'kindAll': return `なんでも ${K[r.to].n}に聞こえる`;
+      case 'colorKind': return `${C[r.from].n}い物は ${K[r.to].n}に聞こえる`;
     }
-    return r.room + p;
-  }
-
-  // The bugs still possible after the evidence: reports plus the player's own tests.
-  // A piece of evidence: { cat, probe, seen } (the room, and the probe's reading), or a report
-  // that only says where the cat did not arrive: { cat, notRoom }.
-  function fits(stage, b, e) {
-    if (e.notRoom) return run(withBug(stage.gates, b), e.cat).room !== e.notRoom;
-    return outcome(stage, b, e.cat, e.probe) === e.seen;
-  }
-  function consistent(stage, bugs, evidence) {
-    return bugs.filter(b => evidence.every(e => fits(stage, b, e)));
-  }
-
-  // Fewest tests that always pin the bug down (to its fingerprint), from these candidates.
-  // Iterative deepening; the stage's machine is small enough to search.
-  function par(stage, cands, maxDepth = 5) {
-    const probes = [null];
-    if (stage.probe) stage.gates.forEach((_, i) => probes.push(i));
-    const tests = [];
-    allCats().forEach(cat => probes.forEach(p => tests.push({ cat, probe: p })));
-    const fp = new Map(cands.map(b => [bugKey(b), fingerprint(stage, b)]));
-    const outs = new Map();
-    function out(b, t) {
-      const k = bugKey(b) + '|' + t.cat.c + t.cat.w + '|' + t.probe;
-      if (!outs.has(k)) outs.set(k, outcome(stage, b, t.cat, t.probe));
-      return outs.get(k);
-    }
-    function solved(set) { return new Set(set.map(b => fp.get(bugKey(b)))).size <= 1; }
-    const memo = new Map();
-    function can(set, d) {
-      if (solved(set)) return true;
-      if (d === 0) return false;
-      const key = set.map(bugKey).sort().join(',') + '#' + d;
-      if (memo.has(key)) return memo.get(key);
-      let ok = false;
-      for (const t of tests) {
-        const parts = new Map();
-        for (const b of set) { const o = out(b, t); if (!parts.has(o)) parts.set(o, []); parts.get(o).push(b); }
-        if (parts.size < 2) continue;
-        if ([...parts.values()].every(p => can(p, d - 1))) { ok = true; break; }
-      }
-      memo.set(key, ok);
-      return ok;
-    }
-    for (let d = 0; d <= maxDepth; d++) if (can(cands, d)) return d;
-    return maxDepth + 1;
-  }
-
-  // The stage's reports as evidence, with what each guest saw under the real (broken) machine.
-  function reportEvidence(stage) {
-    const real = withBug(stage.gates, stage.bug);
-    return stage.reports.map(r => {
-      const seen = run(real, r.cat).room, want = run(stage.gates, r.cat).room;
-      if (r.kind === 'not') return { kind: r.kind, cat: r.cat, want, notRoom: want };
-      return { kind: r.kind, cat: r.cat, want, room: seen, probe: null, seen };
-    });
-  }
-
-  // The words the fix sheet and the retelling use for a bug.
-  function bugText(stage, b) {
-    const g = stage.gates[b.g];
-    if (b.k === 'flip') return 'はい と いいえ が逆になっている';
-    if (b.k === 'shift') return `${g.v}kg じゃなくて ${b.x}kg でくらべている`;
-    if (b.k === 'look') return `${COLORS[g.v]} じゃなくて ${COLORS[b.x]} を見ている`;
-    if (b.k === 'wire') return `「${b.x.side === 'yes' ? 'はい' : 'いいえ'}」の先が ${ROOMS[+b.x.room.slice(1)]} につながっている`;
     return '';
   }
+  const sameRule = (a, b) => a.t === b.t && a.to === b.to && (a.from === undefined || a.from === b.from);
 
-  const api = { COLORS, ROOMS, W_MIN, W_MAX, ask, gateText, withBug, run, allCats, roomsOf, bugsFor,
-    bugKey, fingerprint, outcome, fits, consistent, par, bugText, reportEvidence };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.Logic = api;
-})(typeof window !== 'undefined' ? window : globalThis);
+  // What each cat says when the player sends card x. fixed: cats already put right.
+  function says(st, x, fixed) {
+    const out = [];
+    let cur = x;
+    for (let i = 0; i < st.n; i++) {
+      const b = st.bugs.find(b => b.at === i);
+      if (b && !fixed.has(i)) cur = apply(b.rule, cur);
+      out.push(cur);
+    }
+    return out;
+  }
+  // The three quirks that all explain what this cat did to the stage's first card.
+  function quirkOptions(st, at) {
+    const b = st.bugs.find(b => b.at === at), r = b.rule;
+    const heard = at === 0 ? st.start : says(st, st.start, new Set())[at - 1];
+    const opts = ['color', 'colorAll', 'kindColor'].includes(r.t)
+      ? [{ t: 'color', from: heard.c, to: r.to }, { t: 'colorAll', to: r.to }, { t: 'kindColor', from: heard.k, to: r.to }]
+      : [{ t: 'kind', from: heard.k, to: r.to }, { t: 'kindAll', to: r.to }, { t: 'colorKind', from: heard.c, to: r.to }];
+    return opts;
+  }
+
+  // ---- ねこキッチンの味見 ----
+  const JOBS = {
+    egg: { e: '🥚', n: 'たまご' }, flour: { e: '🌾', n: 'こな' }, sugar: { e: '🍬', n: 'さとう' },
+    salt: { e: '🧂', n: 'しお' }, milk: { e: '🥛', n: 'ミルク' }, butter: { e: '🧈', n: 'バター' },
+    berry: { e: '🍓', n: 'いちご' }, bake: { e: '🔥', n: 'やく' }, mix: { e: '🥄', n: 'まぜる' },
+    herb: { e: '🌿', n: 'ハーブ' }, cheese: { e: '🧀', n: 'チーズ' }, tomato: { e: '🍅', n: 'トマト' },
+  };
+  const DISHES = {
+    cake: { e: '🍰', n: 'ケーキ' }, omelet: { e: '🍳', n: 'オムレツ' }, soup: { e: '🍲', n: 'スープ' },
+    cookie: { e: '🍪', n: 'クッキー' }, pizza: { e: '🍕', n: 'ピザ' },
+  };
+  // Is dish d still good after station `upto` (Infinity: when it is served)?
+  function tastesGood(st, d, upto, fixed) {
+    for (const s of st.dishes[d].route) {
+      if (s > upto) break;
+      if (st.bad.includes(s) && !fixed.has(s)) return false;
+    }
+    return true;
+  }
+
+  return { KINDS, COLORS, card, same, cardName, apply, ruleText, sameRule, says, quirkOptions, JOBS, DISHES, tastesGood };
+})();

@@ -1,137 +1,41 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// にゃんデバッグ: the twelve stages. Each is one machine with exactly one broken gate.
-// gates: { a: 'w'|'c', v, yes, no } — yes/no is a gate index or a room 'R0'..'R3'
-//   R0 まどべ · R1 こたつ · R2 ひだまり · R3 ダンボール
-// bug: the broken gate and how it is broken (see logic.js withBug)
-// reports: what the guests said. kind 'saw' (it arrived in the wrong room, which they name),
-//   'not' (it never arrived where it should, no more than that), 'ok' (this one was fine).
-// guide: the short lines the first stages show, one per step of the loop.
-(function (root) {
-  'use strict';
-  const C = { kiji: 0, cha: 1, hai: 2 };
-  const LEVELS = [
-    // ---- World 1: おもさの分かれ道（逆・境目のずれ） ----
-    {
-      id: '1-1', world: 1, kinds: ['flip', 'shift'], probe: false,
-      gates: [{ a: 'w', v: 4, yes: 'R0', no: 'R1' }],
-      bug: { g: 0, k: 'shift', x: 5 },
-      reports: [{ kind: 'saw', cat: { c: C.cha, w: 4 } }],
-      guide: [
-        'まずは苦情と同じ猫を流して、本当にそうなるか見てみよう',
-        'ほかのおもさでも流して、どこからおかしいか確かめよう',
-        'わかったら、分かれ道をタップして直そう',
-      ],
-    },
-    {
-      id: '1-2', world: 1, kinds: ['flip', 'shift'], probe: false,
-      gates: [{ a: 'w', v: 3, yes: 'R0', no: 'R1' }],
-      bug: { g: 0, k: 'flip' },
-      reports: [{ kind: 'saw', cat: { c: C.kiji, w: 2 } }],
-      guide: ['逆なのか、境目がずれているのか。見分けられる猫はどれだろう'],
-    },
-    {
-      id: '1-3', world: 1, kinds: ['flip', 'shift'], probe: false,
-      gates: [
-        { a: 'w', v: 3, yes: 1, no: 'R1' },
-        { a: 'w', v: 5, yes: 'R2', no: 'R0' },
-      ],
-      bug: { g: 1, k: 'shift', x: 6 },
-      reports: [{ kind: 'saw', cat: { c: C.hai, w: 5 } }, { kind: 'ok', cat: { c: C.kiji, w: 3 } }],
-      guide: ['分かれ道が2つ。うまくいった例も手がかりになる。テストしなくても分かるかも？'],
-    },
-    {
-      id: '1-4', world: 1, kinds: ['flip', 'shift'], probe: false,
-      gates: [
-        { a: 'w', v: 3, yes: 1, no: 'R0' },
-        { a: 'w', v: 5, yes: 'R2', no: 'R1' },
-      ],
-      bug: { g: 1, k: 'flip' },
-      reports: [{ kind: 'not', cat: { c: C.hai, w: 5 } }],
-      guide: ['どこに行ったかわからない苦情。1回で全部を見分けられる猫がいるよ'],
-    },
-    // ---- World 2: 毛色の分かれ道と、のぞき窓 ----
-    {
-      id: '2-1', world: 2, kinds: ['flip', 'shift', 'look'], probe: false,
-      gates: [{ a: 'c', v: C.cha, yes: 'R3', no: 'R0' }],
-      bug: { g: 0, k: 'look', x: C.hai },
-      reports: [{ kind: 'saw', cat: { c: C.hai, w: 3 } }],
-      guide: ['毛色の分かれ道は「見まちがい」もある。ちがう色の猫で確かめよう'],
-    },
-    {
-      id: '2-2', world: 2, kinds: ['flip', 'shift', 'look'], probe: false,
-      gates: [
-        { a: 'w', v: 4, yes: 1, no: 'R2' },
-        { a: 'c', v: C.kiji, yes: 'R0', no: 'R1' },
-      ],
-      bug: { g: 1, k: 'look', x: C.cha },
-      reports: [{ kind: 'saw', cat: { c: C.kiji, w: 5 } }],
-    },
-    {
-      id: '2-3', world: 2, kinds: ['flip', 'shift', 'look'], probe: true,
-      gates: [
-        { a: 'w', v: 3, yes: 1, no: 2 },
-        { a: 'c', v: C.cha, yes: 'R0', no: 'R1' },
-        { a: 'c', v: C.hai, yes: 'R1', no: 'R0' },
-      ],
-      bug: { g: 0, k: 'shift', x: 4 },
-      reports: [{ kind: 'saw', cat: { c: C.kiji, w: 3 } }],
-      guide: [
-        '同じ部屋に行く道が2本ある。部屋だけでは、どっちを通ったかわからない',
-        '分かれ道をタップして「のぞき窓」をつけると、そこで猫がどっちへ行ったか見える',
-      ],
-    },
-    {
-      id: '2-4', world: 2, kinds: ['flip', 'shift', 'look'], probe: true,
-      gates: [
-        { a: 'c', v: C.kiji, yes: 1, no: 2 },
-        { a: 'w', v: 4, yes: 'R2', no: 'R0' },
-        { a: 'w', v: 3, yes: 'R0', no: 'R2' },
-      ],
-      bug: { g: 2, k: 'shift', x: 2 },
-      reports: [{ kind: 'saw', cat: { c: C.cha, w: 2 } }, { kind: 'ok', cat: { c: C.kiji, w: 5 } }],
-    },
-    // ---- World 3: つなぎまちがい ----
-    {
-      id: '3-1', world: 3, kinds: ['flip', 'shift', 'look', 'wire'], probe: true,
-      gates: [
-        { a: 'w', v: 4, yes: 'R2', no: 1 },
-        { a: 'c', v: C.hai, yes: 'R3', no: 'R1' },
-      ],
-      bug: { g: 1, k: 'wire', x: { side: 'yes', room: 'R2' } },
-      reports: [{ kind: 'saw', cat: { c: C.hai, w: 2 } }],
-      guide: ['線のつなぎまちがいもある。正しい分かれ方をして、ちがう部屋に出ていないか'],
-    },
-    {
-      id: '3-2', world: 3, kinds: ['flip', 'shift', 'look', 'wire'], probe: true,
-      gates: [
-        { a: 'c', v: C.cha, yes: 1, no: 2 },
-        { a: 'w', v: 3, yes: 'R0', no: 'R1' },
-        { a: 'w', v: 5, yes: 'R2', no: 'R3' },
-      ],
-      bug: { g: 0, k: 'look', x: C.kiji },
-      reports: [{ kind: 'not', cat: { c: C.kiji, w: 4 } }, { kind: 'ok', cat: { c: C.hai, w: 6 } }],
-    },
-    {
-      id: '3-3', world: 3, kinds: ['flip', 'shift', 'look', 'wire'], probe: true,
-      gates: [
-        { a: 'w', v: 3, yes: 1, no: 2 },
-        { a: 'c', v: C.hai, yes: 'R1', no: 'R0' },
-        { a: 'c', v: C.kiji, yes: 'R1', no: 'R2' },
-      ],
-      bug: { g: 2, k: 'wire', x: { side: 'no', room: 'R0' } },
-      reports: [{ kind: 'saw', cat: { c: C.cha, w: 1 } }],
-    },
-    {
-      id: '3-4', world: 3, kinds: ['flip', 'shift', 'look', 'wire'], probe: true,
-      gates: [
-        { a: 'c', v: C.hai, yes: 1, no: 2 },
-        { a: 'w', v: 4, yes: 'R3', no: 'R1' },
-        { a: 'w', v: 2, yes: 'R0', no: 'R1' },
-      ],
-      bug: { g: 1, k: 'shift', x: 3 },
-      reports: [{ kind: 'not', cat: { c: C.hai, w: 3 } }],
-    },
+// Date: 2026-12-14
+// Stages for both trial games. budget: questions (伝言) or spoons (味見) for the stage; par: the
+// fewest that always finds every cat, for ★★★.
+(() => {
+  const c = (k, col) => ({ k, c: col }); // k: 0 さかな 1 ねずみ 2 けいと 3 ちょうちょ; col: 0 あか 1 あお 2 きいろ
+  window.LEVELS = [
+    // ---- ねこの伝言ゲーム ----
+    { id: 'A1', mode: 'A', n: 4, start: c(0, 0), bugs: [{ at: 1, rule: { t: 'color', from: 0, to: 1 } }], budget: 4, par: 2, quirk: false,
+      tip: 'とどいた絵が ちがう！ 猫をタップすると「なに聞いた？」と聞けるよ' },
+    { id: 'A2', mode: 'A', n: 5, start: c(1, 2), bugs: [{ at: 3, rule: { t: 'kind', from: 1, to: 3 } }], budget: 4, par: 3, quirk: false,
+      tip: '聞ける回数には かぎりがある。まんなかの子から聞くと早いよ' },
+    { id: 'A3', mode: 'A', n: 5, start: c(2, 1), bugs: [{ at: 1, rule: { t: 'kindAll', to: 0 } }], budget: 5, par: 3, quirk: true,
+      tip: 'こんどは その子の「くせ」も当てよう。おくる絵をかえて ためせるよ' },
+    { id: 'A4', mode: 'A', n: 6, start: c(2, 0), bugs: [{ at: 4, rule: { t: 'kindColor', from: 2, to: 2 } }], budget: 5, par: 3, quirk: true,
+      tip: 'おくる絵をかえても、聞いた回数は へらないよ' },
+    { id: 'A5', mode: 'A', n: 6, start: c(0, 1), bugs: [{ at: 1, rule: { t: 'color', from: 1, to: 0 } }, { at: 4, rule: { t: 'kind', from: 0, to: 1 } }], budget: 7, par: 5, quirk: false,
+      tip: 'まちがえる子が 2匹いる。1匹 見つけても まだ終わらないかも' },
+    { id: 'A6', mode: 'A', n: 6, start: c(1, 2), bugs: [{ at: 2, rule: { t: 'colorKind', from: 2, to: 3 } }, { at: 3, rule: { t: 'colorAll', to: 1 } }], budget: 7, par: 5, quirk: true,
+      tip: '2匹とも くせまで当てよう' },
+    // ---- ねこキッチンの味見 ----
+    { id: 'B1', mode: 'B', stations: ['flour', 'egg', 'sugar', 'bake'], bad: [2], budget: 3, par: 2,
+      dishes: [{ d: 'cake', route: [0, 1, 2, 3] }],
+      tip: 'ケーキが まずい！ 係の猫をタップすると、そこまでの味を 味見できるよ' },
+    { id: 'B2', mode: 'B', stations: ['flour', 'egg', 'milk', 'sugar', 'berry', 'bake'], bad: [4], budget: 4, par: 3,
+      dishes: [{ d: 'cake', route: [0, 1, 2, 3, 4, 5] }],
+      tip: 'スプーンの数に かぎりがある。どこで味見するのが いいかな' },
+    { id: 'B3', mode: 'B', stations: ['egg', 'salt', 'milk', 'herb', 'bake'], bad: [3], budget: 2, par: 1,
+      dishes: [{ d: 'omelet', route: [0, 1, 2, 3, 4] }, { d: 'soup', route: [1, 2, 4] }],
+      tip: 'スープは おいしい。スープを作った係は だいじょうぶ、ということは…' },
+    { id: 'B4', mode: 'B', stations: ['flour', 'cheese', 'egg', 'tomato', 'herb', 'bake'], bad: [1], budget: 2, par: 0,
+      dishes: [{ d: 'pizza', route: [0, 1, 3, 5] }, { d: 'omelet', route: [2, 3, 4] }, { d: 'soup', route: [1, 2, 4] }],
+      tip: '下の料理を切りかえると、その料理を作る係だけが光るよ' },
+    { id: 'B5', mode: 'B', stations: ['flour', 'butter', 'egg', 'sugar', 'mix', 'bake'], bad: [1, 4], budget: 6, par: 5,
+      dishes: [{ d: 'cookie', route: [0, 1, 2, 3, 4, 5] }],
+      tip: 'まちがえている係が 2匹いる。1匹 直しても まだまずいかも' },
+    { id: 'B6', mode: 'B', stations: ['egg', 'flour', 'salt', 'milk', 'tomato', 'cheese'], bad: [2, 5], budget: 3, par: 1,
+      dishes: [{ d: 'omelet', route: [0, 1, 2, 3] }, { d: 'soup', route: [0, 3, 4] }, { d: 'pizza', route: [3, 4, 5] }],
+      tip: 'おいしい料理と まずい料理を くらべてみよう' },
   ];
-  if (typeof module !== 'undefined' && module.exports) module.exports = LEVELS;
-  else root.LEVELS = LEVELS;
-})(typeof window !== 'undefined' ? window : globalThis);
+})();
