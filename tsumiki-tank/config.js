@@ -89,7 +89,7 @@ window.PARTS = {
   body: [
     { id: 'std',   name: 'ふつうの あし',     price: 0,  look: 'std',   note: 'ふつうの はやさ' },
     { id: 'fast',  name: 'はやい キャタピラ', price: 6,  look: 'fast',  speed: 2.7, turn: 11, note: 'はやく はしって すぐ まがる' },
-    { id: 'armor', name: 'よろい',           price: 12, look: 'armor', speed: 1.6, turn: 6, armor: 1, note: '1回だけ 弾や ばくはつに たえる（ステージごと）' },
+    { id: 'armor', name: 'よろい',           price: 12, look: 'armor', speed: 1.6, turn: 6, armor: 1, note: '1ステージに 1回 弾に たえる' },
   ],
   extra: [
     { id: 'mine2',   name: 'じらい 2こ',      price: 0,  look: 'std',   note: 'ふつうの じらい' },
