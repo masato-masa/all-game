@@ -792,7 +792,7 @@ function closeGarage() {
 }
 function garageCards() {
   const slot = SLOTS[garage.tab][0], list = PARTS[slot];
-  const top = topPad + 470, h = 118, gap = 14;
+  const top = topPad + 530, h = 118, gap = 14;
   return list.map((q, i) => ({ q, slot, x: W / 2, y: top + i * (h + gap), w: 640, h }));
 }
 function tapPart(c) {
@@ -828,7 +828,7 @@ function sceneButtons() {
     ];
   }
   if (scene === 'garage') {
-    const b = SLOTS.map(([slot, name], i) => ({ x: cx + (i - 1) * 214, y: topPad + 392, w: 200, h: 72, label: name, act: () => { garage.tab = i; }, main: garage.tab === i, small: true }));
+    const b = SLOTS.map(([slot, name], i) => ({ x: cx + (i - 1) * 214, y: topPad + 410, w: 200, h: 72, label: name, act: () => { garage.tab = i; }, main: garage.tab === i, small: true }));
     for (const c of garageCards()) b.push({ ...c, card: true, act: () => tapPart(c) });
     b.push({ x: cx, y: H - botPad - 80, w: 360, h: 84, label: garage.from === 'clear' ? 'つぎの ステージへ' : 'もどる', act: closeGarage, main: garage.from === 'clear' });
     return b;
@@ -1235,10 +1235,10 @@ function drawGarage() {
   drawScrewIcon(W - 150, topPad + 64, 20);
   text(`${saved.screws}`, W - 122, topPad + 66, 34, '#fff3dc', 'left', 900);
   // the tank as it is now, turning on a plaque
-  drawPlaque(W / 2, topPad + 220, 420, 210);
-  drawTank(W / 2, topPad + 226, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.7, PLAYER_COL, 150, { player: true, look: looks(), rat: 0.6, t: sceneT, treadPh: sceneT * 30 });
+  drawPlaque(W / 2, topPad + 205, 420, 200);
+  drawTank(W / 2, topPad + 211, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.7, PLAYER_COL, 150, { player: true, look: looks(), rat: 0.6, t: sceneT, treadPh: sceneT * 30 });
   const ps = pstat();
-  text(`弾 ${ps.shots}発・はね返り ${ps.bounces}回・じらい ${ps.mines}こ${ps.armor ? '・よろい' : ''}`, W / 2, topPad + 336, 22, '#fff3dc', 'center', 800);
+  text(`弾 ${ps.shots}発・はね返り ${ps.bounces}回・じらい ${ps.mines}こ${ps.armor ? '・よろい' : ''}`, W / 2, topPad + 340, 22, '#fff3dc', 'center', 800);
   // the slot's parts
   for (const c of garageCards()) {
     const { q, slot } = c, own = saved.owned[slot].includes(q.id), on = saved.equip[slot] === q.id;
