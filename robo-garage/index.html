@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
 <!-- Question: 1体のロボのパーツと「もし〜なら〜」の作戦だけで、レース・迷路・すもう・悪路・運びのお題をこなせるか？ -->
-<!-- Date: 2026-12-14 -->
+<!-- Date: 2026-12-14 (battery added) -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -288,6 +288,7 @@ const scenes = {
         const e = m.log[state.lastLog], b = m.bots.find(o => o.side === e.who) || m.me;
         if (e.kind === 'bump') { state.fx.push({ x: e.x + (rng() - 0.5) * 16, y: e.y - 24, t: 0.7, txt: 'ドン', c: '#b2402a' }); tone(170, 0.08, 'square', 0.12); }
         else if (e.kind === 'drop') { state.fx.push({ x: b.x, y: b.y - b.s.size - 16, t: 1, txt: 'おとした', c: '#d24a3a' }); tone(260, 0.12, 'triangle', 0.12); }
+        else if (e.kind === 'empty') { state.fx.push({ x: b.x, y: b.y - b.s.size - 16, t: 1.4, txt: '電池切れ', c: '#d24a3a' }); tone(330, 0.3, 'triangle', 0.15); tone(196, 0.4, 'triangle', 0.15, 0.25); }
         else if (e.kind === 'deliver') { state.fx.push({ x: b.x, y: b.y - b.s.size - 16, t: 1, txt: '+1', c: b === m.me ? '#17786d' : '#b2402a' }); tone(b === m.me ? 880 : 330, 0.1, 'square', 0.12); }
       }
       for (const f of state.fx) { f.t -= dt; f.y -= 30 * dt; }
@@ -564,14 +565,21 @@ function bubble(b, isMe, z) { // which line of the program is running right now
 }
 function drawHUD(m) {
   const st = m.stage, pad = 12, top = 10, bw = Math.min(W - 24 - 190, 400);
-  ctx.fillStyle = 'rgba(255,250,240,.92)'; rr(ctx, pad, top, Math.max(170, bw), 56, 14); ctx.fill();
+  ctx.fillStyle = 'rgba(255,250,240,.92)'; rr(ctx, pad, top, Math.max(170, bw), 78, 14); ctx.fill();
   text(`${state.stage + 1}. ${st.name}`, pad + 12, top + 18, 15, '#2d2a26', 'left');
   const left = Math.max(0, st.limit - m.t);
   text(`のこり ${left.toFixed(1)} 秒`, pad + 12, top + 40, 15, left < 5 ? '#d24a3a' : '#6b6257', 'left');
   if (state.speed > 1) text('2倍速', pad + 140, top + 40, 15, '#3f7fd6', 'left');
+  { // the battery gauge: green, amber when low, red and empty
+    const me = m.me, k = me.batt / me.s.batt, low = k < tune.low_frac, gw = 110, gx = pad + 50, gy = top + 56;
+    text('電池', pad + 12, gy + 6, 13, '#6b6257', 'left');
+    ctx.strokeStyle = '#2d2a26'; ctx.lineWidth = 2; rr(ctx, gx, gy, gw, 12, 4); ctx.stroke(); ctx.fillStyle = '#2d2a26'; ctx.fillRect(gx + gw + 1, gy + 3, 4, 6);
+    ctx.fillStyle = me.empty ? '#d24a3a' : low ? '#e39a2b' : '#2f9e5b'; if (k > 0) { rr(ctx, gx + 2, gy + 2, Math.max(3, (gw - 4) * k), 8, 3); ctx.fill(); }
+    if (me.empty) text('切れた', gx + gw + 12, gy + 6, 13, '#d24a3a', 'left');
+  }
   const by = H - 46, me = m.me;
   const flags = []; // what the robot senses right now, the same words as the program
-  for (const c of ['front', 'edge', 'impact', 'tilt', 'spin', 'pushed', 'holding']) if (SIM.condNow && SIM.condNow(m, me, c)) flags.push(CONDS[c].name);
+  for (const c of ['front', 'edge', 'impact', 'tilt', 'spin', 'pushed', 'holding', 'low']) if (SIM.condNow && SIM.condNow(m, me, c)) flags.push(CONDS[c].name);
   if (m.track) {
     const p = Math.min(1, me.prog / m.track.len), w = W - pad * 2;
     ctx.fillStyle = 'rgba(255,250,240,.9)'; rr(ctx, pad, by, w, 26, 13); ctx.fill();
@@ -589,7 +597,7 @@ function drawHUD(m) {
   } else if (m.type === 'sumo') {
     label(pad, by, 'じぶん', '#17786d', 'left'); label(W - pad, by, FOES[m.foe.kind].name, '#b2402a', 'right');
   } else label(pad, by, `通ったマス ${me.visited.size}`, '#17786d', 'left');
-  if (flags.length) { ctx.font = `700 13px ${FONT}`; const s = flags.join('・'); const w = Math.min(W - 24, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(45,42,38,.72)'; rr(ctx, pad, top + 64, w, 24, 10); ctx.fill(); text(s, pad + 10, top + 76, 13, '#fff', 'left'); }
+  if (flags.length) { ctx.font = `700 13px ${FONT}`; const s = flags.join('・'); const w = Math.min(W - 24, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(45,42,38,.72)'; rr(ctx, pad, top + 84, w, 24, 10); ctx.fill(); text(s, pad + 10, top + 96, 13, '#fff', 'left'); }
 }
 function label(x, y, s, c, align) {
   ctx.font = `700 15px ${FONT}`; const w = ctx.measureText(s).width + 20;
@@ -666,7 +674,7 @@ function statsHTML(s) {
   const row = (n, v, max) => `<div class="stat"><span>${n}</span><span class="bar"><i style="width:${Math.max(4, Math.min(100, v / max * 100))}%"></i></span></div>`;
   const total = Math.round(s.speed * 0.25 + s.force * 0.3 + s.stab * 16 + s.grip * 9 + s.climb * 14);
   return `<div class="stats">${row('速さ', s.speed, 400)}${row('加速', s.accel, 240)}${row('押す力', s.force, 220)}${row('安定', s.stab, 2.6)}
-    ${row('すべりにくさ', s.grip, 2.6)}${row('段差', s.climb, 2.5)}${row('重さ', s.weight, 26)}<div class="stat"><span></span><span></span></div>
+    ${row('すべりにくさ', s.grip, 2.6)}${row('段差', s.climb, 2.5)}${row('重さ', s.weight, 26)}${row('電池', s.batt, 170)}
     <div class="total">総合性能 ${total}</div></div>`;
 }
 function garageHTML() {
@@ -702,7 +710,7 @@ function garageHTML() {
         <span class="ops"><button class="icon" data-act="up" data-j="${j}" aria-label="上へ" ${j ? '' : 'disabled'}>↑</button><button class="icon" data-act="del" data-j="${j}" aria-label="消す">×</button></span></div>`).join('')}
       ${prog.rules.length < MAX_RULES ? `<button class="btn sub small" data-act="addRule">＋ 作戦を足す（あと ${MAX_RULES - prog.rules.length} 行）</button>` : ''}
       <div class="rule else"><span class="n">他</span><span class="w">どれでもないとき</span><select data-act="fallback" aria-label="どれでもないとき">${aOpts(prog.fallback)}</select></div>
-      <div class="note">条件は、本物のロボのセンサーをまねています。たとえば「衝撃を受けた」は掃除ロボのバンパー、「足元の端が近い」は段差センサーです。</div></div>`;
+      <div class="note">条件は、本物のロボのセンサーをまねています。たとえば「衝撃を受けた」は掃除ロボのバンパー、「足元の端が近い」は段差センサーです。電池は動くと減り、全開だと3倍減ります。切れるとのろのろ走りになります。</div></div>`;
   }
   return `<div class="screen"><div class="wrap">${top}<div class="body">${body}</div></div></div>
     <div class="startbar"><button class="btn" data-act="start">スタート</button></div>`;

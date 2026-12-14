@@ -22,6 +22,9 @@ window.CONFIG = {
   slope_g: { value: 70, min: 0, max: 200, step: 5 },           // how hard a side slope pulls downhill (px/s²)
   tip_speed: { value: 150, min: 60, max: 300, step: 5 },       // faster than this × stability on a slope tips you
   tip_time: { value: 0.35, min: 0.1, max: 1, step: 0.05 },     // how long too fast on a slope before tipping (s)
+  batt_use: { value: 2, min: 0, max: 6, step: 0.25 },         // battery used per second at full speed (×3 while dashing, × engine power)
+  empty_mul: { value: 0.35, min: 0.1, max: 1, step: 0.05 },   // speed when the battery is empty
+  low_frac: { value: 0.3, min: 0.1, max: 0.6, step: 0.05 },   // '電池が少ない' below this share of the battery
   ring_radius: { value: 260, min: 180, max: 360, step: 10 },  // sumo ring (px)
   coins_first: { value: 40, min: 0, max: 200, step: 5 },      // coins for a first clear
   coins_again: { value: 10, min: 0, max: 100, step: 5 },      // coins for clearing again

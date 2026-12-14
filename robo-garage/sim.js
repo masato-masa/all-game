@@ -13,9 +13,9 @@ const tv = (k, d) => (C()[k] ? C()[k].value : d); // live config value
 // ---- Parts: one robot, four slots ------------------------------------------------------
 const PARTS = {
   body: {
-    light:  { name: 'かるい体', weight: 4, stab: 0.8, size: 21, desc: '軽くて速い。押されやすく、転びやすい' },
-    normal: { name: 'ふつうの体', weight: 7, stab: 1.0, size: 25, desc: 'くせがない' },
-    heavy:  { name: 'おもい体', weight: 12, stab: 1.4, size: 30, desc: '重くて転びにくい。おそくなる' },
+    light:  { name: 'かるい体', weight: 4, stab: 0.8, size: 21, batt: 70, desc: '軽くて速い。転びやすく、電池が小さい' },
+    normal: { name: 'ふつうの体', weight: 7, stab: 1.0, size: 25, batt: 100, desc: 'くせがない' },
+    heavy:  { name: 'おもい体', weight: 12, stab: 1.4, size: 30, batt: 140, desc: '重くて転びにくい。電池が大きいが、おそい' },
   },
   legs: {
     tire:  { name: 'タイヤ', speed: 1.0, grip: 1.0, turn: 3.2, traction: 1.0, sand: 0.42, ice: 0.3, climb: 1.0, stab: 1.0, weight: 2, desc: '速い。砂と氷に弱い' },
@@ -53,6 +53,7 @@ const CONDS = {
   pushed:  { name: '押されている', real: 'モーターにかかる力の見張り' },
   visited: { name: '前に通った道', real: 'コースを覚えるライントレースロボ' },
   holding: { name: '荷物を持っている', real: '運ぶロボの荷物センサー' },
+  low:     { name: '電池が少ない', real: 'ロボット掃除機の電池残量（減ると充電台へ帰る）' },
 };
 const ACTS = {
   go:      { name: '進む', desc: '道があれば道に沿って、なければまっすぐ' },
@@ -126,7 +127,7 @@ const STAGES = [
   { type: 'race', name: 'さいごの2周レース', goal: '2周して、ボスより先にゴール（35秒）', limit: 35,
     track: { pts: twice(LOOP_A), width: 130, laps: 2 },
     rivals: ['boss'],
-    hint: 'ガレオンは速いうえに、カーブではちゃんとゆっくりします。速さを上げつつ「足元の端が近い なら ゆっくり」でカーブを曲がり切ろう。2周目は「前に通った道」になります。', unlock: [] },
+    hint: 'ガレオンは速いうえに、カーブではちゃんとゆっくりします。速さを上げつつ「足元の端が近い なら ゆっくり」でカーブを曲がり切ろう。2周目は「前に通った道」になります。全開ばかりだと、とちゅうで電池が切れます。', unlock: [] },
 ];
 
 // CPU robots: parts, levels and a program, written with the same conditions and actions.
@@ -158,6 +159,7 @@ function statsOf(build, lv) {
     grip: l.grip, turn: l.turn, sand: l.sand, ice: l.ice,
     climb: l.climb * lvMul(lv.legs) * Math.sqrt(power / weight / 4.1),
     knock: a.knock * lvMul(lv.arm), grab: a.grab, lift: a.lift,
+    batt: b.batt * lvMul(lv.body), // battery: how long it can run; a dash uses it fastest
   };
 }
 
@@ -221,7 +223,7 @@ function makeBot(def, side) {
     x: 0, y: 0, vx: 0, vy: 0, h: 0, rule: -1, act: def.fallback || 'go', think: 0,
     dashT: 0, dashCd: 0, backT: 0, turnTo: null, impactT: 0, liftT: 0, pushedT: 0, spinT: 0, slipAcc: 0, sideCool: 0,
     braced: false, holding: null, ti: 0, prog: 0, visited: new Map(), stepsDone: new Set(),
-    offT: 0, sandT: 0, spinSum: 0, tiltFast: 0, drops: 0, delivered: 0, bumps: 0, moves: 0, out: false, fell: '', done: false, doneT: 0 };
+    batt: s.batt, empty: false, offT: 0, sandT: 0, spinSum: 0, tiltFast: 0, drops: 0, delivered: 0, bumps: 0, moves: 0, out: false, fell: '', done: false, doneT: 0 };
 }
 
 function newMatch(stageIndex, player) {
@@ -299,6 +301,14 @@ function sideOpen(m, b, sgn) { // sgn -1 = left, +1 = right of the heading
 }
 function nearStep(m, b) { const d = m.track.pts[b.ti].d; return m.track.steps.some(s => d > s.d - 60 && d < s.d + 10 && !b.stepsDone.has(s.d)); }
 
+// ---- Battery: every move uses it, a dash three times as fast; when it runs out the robot crawls
+function useBatt(m, b, f, dt) {
+  if (b.empty || f <= 0) return;
+  b.batt -= tv('batt_use', 2) * (b.s.power / 62) * f * dt;
+  if (b.batt <= 0) { b.batt = 0; b.empty = true; b.dashT = 0; m.log.push({ t: m.t, who: b.side, kind: 'empty' }); }
+}
+const emptyMul = b => b.empty ? tv('empty_mul', 0.35) : 1;
+
 function condTrue(m, b, c) {
   switch (c) {
     case 'front':
@@ -329,6 +339,7 @@ function condTrue(m, b, c) {
       return b.visited.has(k) && m.t - b.visited.get(k) > 4;
     }
     case 'holding': return !!b.holding;
+    case 'low': return b.batt < b.s.batt * tv('low_frac', 0.3);
   }
   return false;
 }
@@ -350,7 +361,8 @@ function stepMazeBot(m, b, dt) {
   }
   if (b.mv) { // driving to the next cell centre
     const [tx, ty] = b.mv.to, dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
-    const v = s.speed * (b.mv.mul || 1) * (b.dashT > 0 ? tv('dash_mul', 1.45) : 1);
+    const v = s.speed * (b.mv.mul || 1) * (b.dashT > 0 ? tv('dash_mul', 1.45) : 1) * emptyMul(b);
+    useBatt(m, b, b.dashT > 0 ? 3 : (b.mv.mul || 1), dt);
     b.vx = dx / (d || 1) * v; b.vy = dy / (d || 1) * v;
     if (d <= v * dt) {
       b.x = tx; b.y = ty; b.cell = b.mv.cell; b.mv = null; b.vx = b.vy = 0;
@@ -389,7 +401,7 @@ function stepMazeBot(m, b, dt) {
     if (mz.open(r, c, k)) { const [dr, dc] = DIRS[k]; b.mv = { cell: [r + dr, c + dc], to: cellXY(mz, r + dr, c + dc), mul: 0.6 }; } else b.wait = 0.3;
   }
   else { // go, full, slow and the actions that need another robot or an item: just go on
-    if (a === 'full' && b.dashCd <= 0) { b.dashT = 1.2; b.dashCd = 3; }
+    if (a === 'full' && b.dashCd <= 0 && !b.empty) { b.dashT = 1.2; b.dashCd = 3; }
     drive(b.dir, a === 'slow' ? tv('slow_mul', 0.55) : 1);
   }
 }
@@ -429,7 +441,7 @@ function stepBot(m, b, dt) {
   else if (act === 'go' || act === 'full' || act === 'slow') {
     follow();
     if (act === 'slow') want = tv('slow_mul', 0.55);
-    if (act === 'full' && b.dashCd <= 0) { b.dashT = 1.2; b.dashCd = 3.2; }
+    if (act === 'full' && b.dashCd <= 0 && !b.empty) { b.dashT = 1.2; b.dashCd = 3.2; }
   }
   else if (act === 'stop') want = 0;
   else if (act === 'brace') { want = 0; b.braced = true; }
@@ -460,11 +472,12 @@ function stepBot(m, b, dt) {
     if (Math.abs(dh) > 1.6 && !m.track) want *= 0.3; // turn round before driving off
   }
   const hx = Math.cos(b.h), hy = Math.sin(b.h);
-  const vMax = s.speed * terrain * dashMul * (b.holding && !s.grab ? 0.85 : 1);
+  useBatt(m, b, b.dashT > 0 ? 3 : b.braced ? 0.5 : Math.max(0.1, want), dt);
+  const vMax = s.speed * terrain * dashMul * (b.holding && !s.grab ? 0.85 : 1) * emptyMul(b);
   let vf = b.vx * hx + b.vy * hy, vl = -b.vx * hy + b.vy * hx;
   const target = (reverse ? -1 : 1) * vMax * want;
   const lifted = b.liftT > 0 ? 0.35 : 1;
-  const acc = s.accel * dashMul * (terrain < 1 ? 0.7 : 1) * lifted * dt;
+  const acc = s.accel * dashMul * (terrain < 1 ? 0.7 : 1) * lifted * (b.empty ? 0.4 : 1) * dt;
   if (vf < target) vf = Math.min(target, vf + acc); else vf = Math.max(target, vf - acc * 1.6);
   vl *= Math.exp(-s.grip * gripMul * lifted * tv('lat_grip_k', 3.2) * dt);
   b.vx = vf * hx - vl * hy; b.vy = vf * hy + vl * hx;
@@ -560,8 +573,8 @@ function collide(m, a, b) {
   if (a.s.lift && aFace > 0.75 && bFace > -0.2) b.liftT = 0.35;
   if (b.s.lift && bFace > 0.75 && aFace > -0.2) a.liftT = 0.35;
   // shoving: each robot's driving force toward the other; the net moves both
-  const push = (p, face) => face > 0.3 && !p.braced && p.backT <= 0 ? p.s.force * (p.liftT > 0 ? 0.35 : 1) * (p.dashT > 0 ? 1.3 : 1) : 0;
-  const hold = p => p.braced ? p.s.force * 0.9 * (p.liftT > 0 ? 0.35 : 1) + p.s.weight * 6 : 0; // bracing resists like a planted foot
+  const push = (p, face) => face > 0.3 && !p.braced && p.backT <= 0 ? p.s.force * (p.liftT > 0 ? 0.35 : 1) * (p.dashT > 0 ? 1.3 : 1) * (p.empty ? 0.4 : 1) : 0;
+  const hold = p => p.braced ? p.s.force * 0.9 * (p.liftT > 0 ? 0.35 : 1) * (p.empty ? 0.4 : 1) + p.s.weight * 6 : 0; // bracing resists like a planted foot
   let net = push(a, aFace) - push(b, bFace);
   if (net > 0) net = Math.max(0, net - hold(b)); else if (net < 0) net = Math.min(0, net + hold(a));
   const mv = net / (ma + mb) * tv('shove_k', 4) * STEP_DT;
@@ -609,6 +622,7 @@ function stepMatch(m, dt) {
 function diagnose(m) {
   if (m.win) return '';
   const me = m.me;
+  if (me.empty) return 'とちゅうで電池が切れて、のろのろ走りになりました。全開を使う場所をしぼるか、「電池が少ない なら ゆっくり」を足そう。';
   if (m.type === 'race') {
     if (me.offT > 2) return '道の外を ' + me.offT.toFixed(1) + '秒 走っていました。カーブで端に寄っています。';
     if (me.sandT > 3 && me.s.sand < 0.6) return '砂の上で ' + me.sandT.toFixed(1) + '秒 空回りしていました。';
