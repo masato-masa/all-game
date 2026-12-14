@@ -255,7 +255,9 @@ const SFX = {
 function sfx(n) { if (!audio || muted) return; try { SFX[n](); } catch (_) {} }
 
 // ---- Game state ------------------------------------------------------------------------
-let scene, sceneT = 0, state, run, howPage = 0;
+let scene, sceneT = 0, state, run, howPage = 0, pressedBtn = null, hudPop = 0, minePop = 0, cardPop = { id: '', t: 0 };
+const easeBack = t => { t = Math.min(1, Math.max(0, t)); const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
+const easeOut = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const SAVE_KEY = 'tsumiki-tank-v1';
 function loadSave() {
   let d = null; try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (_) {}
@@ -416,20 +418,27 @@ function layMine(t) {
   sfx('mine'); events.push({ kind: 'mine', team: t.team });
   return true;
 }
+// ---- Feedback: one call per event, sized by tier, so every hit stays in proportion (game-feel)
+const TIERS = { small: { trauma: 0.15, stop: 0 }, medium: { trauma: 0.4, stop: 0.05 }, large: { trauma: 0.8, stop: 0.12 } };
+function feedback(tier) {
+  const f = TIERS[tier];
+  state.trauma = Math.min(1, (state.trauma || 0) + f.trauma); // hits add, never reset
+  if (f.stop) state.stop = Math.max(state.stop || 0, f.stop);   // the longest stop wins; it ends in real time
+}
 function destroyTank(t) {
   if (!t.alive || t.inv > 0) return;
   if (t.team === 'p' && t.armor > 0) { // armour plates take the hit
     t.armor--; t.inv = 0.8;
     chips(t.x, t.y, 10, '#9aa3ad'); puff(t.x, t.y, 6, 0.2, '#ffffff');
     state.parts.push({ kind: 'flash', x: t.x, y: t.y, life: 0, max: 0.18, size: 0.6 });
-    state.shake = Math.max(state.shake, 5); sfx('clang'); events.push({ kind: 'armor' });
+    feedback('medium'); sfx('clang'); events.push({ kind: 'armor' });
     return;
   }
   t.alive = false;
   state.scorch.push({ x: t.x, y: t.y, r: 0.42 + frand() * 0.1, rot: frand() * TAU });
   puff(t.x, t.y, 12, 0.32, '#fffaf0'); chips(t.x, t.y, 12, t.col); chips(t.x, t.y, 5, '#3b3530');
   state.parts.push({ kind: 'flash', x: t.x, y: t.y, life: 0, max: 0.22, size: 0.9 });
-  state.shake = Math.max(state.shake, 7);
+  feedback(t.team === 'p' ? 'large' : 'medium');
   sfx('boom');
   events.push({ kind: 'destroy', team: t.team });
   if (t.team === 'e') {
@@ -446,7 +455,7 @@ function explodeMine(m) {
     state.parts.push({ kind: 'ring', x: q.x, y: q.y, life: 0, max: 0.35, size: R });
     state.parts.push({ kind: 'flash', x: q.x, y: q.y, life: 0, max: 0.25, size: R * 0.8 });
     puff(q.x, q.y, 18, R * 0.45, '#fffaf0'); chips(q.x, q.y, 8, '#6b4a2e');
-    state.shake = Math.max(state.shake, 10); sfx('boom');
+    feedback('large'); sfx('boom');
     for (const t of state.tanks) if (t.alive && Math.hypot(t.x - q.x, t.y - q.y) < R + tune.tank_radius * 0.4) destroyTank(t);
     for (const b of state.bullets) if (!b.dead && Math.hypot(b.x - q.x, b.y - q.y) < R) b.dead = true;
     for (let r = Math.floor(q.y - R); r <= Math.floor(q.y + R); r++) for (let c = Math.floor(q.x - R); c <= Math.floor(q.x + R); c++)
@@ -655,12 +664,13 @@ function updateFx(dt) {
   state.parts = state.parts.filter(q => q.life < q.max);
   for (const m of state.marks) m.age += dt;
   if (state.marks.length && state.marks[0].age > 14) state.marks = state.marks.filter(m => m.age < 14);
-  state.shake = Math.max(0, state.shake - dt * 40);
+  state.trauma = Math.max(0, (state.trauma || 0) - dt * 1.6);
   for (const t of state.tanks) { t.rat = lerp(t.rat, t.alive ? t.moving : 0, 0.25); t.recoil = Math.max(0, t.recoil - dt * 6); if (t.inv) t.inv = Math.max(0, t.inv - dt); }
 }
 
 // ---- Screws: broken enemies drop one; drive over it to keep it for the garage -------------
-function gainScrews(n) { saved.screws += n; state.got += n; save(saved); }
+function gainScrews(n) {
+  hudPop = 1; saved.screws += n; state.got += n; save(saved); }
 function updateScrews(dt) {
   const p = state.player;
   for (const q of state.screws) {
@@ -718,7 +728,12 @@ const scenes = {
   play: {
     update(dt) {
       if (pressed('KeyP') || pressed('Escape')) { goScene('pause'); return; }
-      const s = state; s.t += dt;
+      const s = state;
+      if (s.stop > 0) { // hit-stop: the picture holds for a few frames, the shake keeps decaying
+        s.stop = Math.max(0, s.stop - dt); s.trauma = Math.max(0, (s.trauma || 0) - dt * 1.6); s.shakeT = (s.shakeT || 0) + dt * 30;
+        return;
+      }
+      s.t += dt;
       const p = s.player;
       if (p.alive) {
         const v = stickVec();
@@ -736,7 +751,7 @@ const scenes = {
           if (best) p.ta = angTo(p, best);
           tryFire(p);
         }
-        if (mineReq || pressed('KeyX')) layMine(p);
+        if (mineReq || pressed('KeyX')) { minePop = 1; layMine(p); }
         s.clackT -= dt * (0.5 + p.moving);
         if (p.moving > 0 && s.clackT <= 0) { s.clackT = 0.085; sfx('clack'); }
         void moved;
@@ -756,7 +771,7 @@ const scenes = {
   },
   pause: {
     update() { if (pressed('KeyP') || pressed('Escape') || pressed('Enter')) goScene('play'); },
-    draw() { drawWorld(); drawHUD(); drawTray(); dim(); drawPlaque(W / 2, H * 0.42, 500, 420); textStroke('ひとやすみ', W / 2, H * 0.42 - 140, 52, '#fff8ea', INK, 10); drawButtons(); },
+    draw() { drawWorld(); drawHUD(); drawTray(); dim(); drawPlaque(W / 2, H * 0.42 + 40, 500, 500); textStroke('ひとやすみ', W / 2, H * 0.42 - 140, 52, '#fff8ea', INK, 10); drawButtons(); },
   },
   clear: {
     update(dt) { updateFx(dt); if (pressed('Enter') || pressed('Space')) nextStage(); if (pressed('KeyG')) openGarage('clear'); },
@@ -797,9 +812,10 @@ function garageCards() {
 }
 function tapPart(c) {
   const { q, slot } = c, own = saved.owned[slot].includes(q.id);
+  cardPop = { id: slot + q.id, t: sceneT };
   if (own) { saved.equip[slot] = q.id; sfx('ui'); garage.msg = `${q.name} を つけた`; }
   else if (saved.screws >= q.price) {
-    saved.screws -= q.price; saved.owned[slot].push(q.id); saved.equip[slot] = q.id; sfx('buy');
+    saved.screws -= q.price; saved.owned[slot].push(q.id); saved.equip[slot] = q.id; sfx('buy'); hudPop = 1;
     garage.msg = `${q.name} を つくった！`;
   } else { sfx('nope'); garage.msg = `ねじが あと ${q.price - saved.screws}こ たりない`; }
   garage.msgT = sceneT; save(saved);
@@ -811,7 +827,7 @@ function sceneButtons() {
   const cx = W / 2;
   if (scene === 'title') {
     const b = [];
-    const y0 = H * 0.6;
+    const y0 = titleTop() + 360;
     b.push({ x: cx, y: y0, w: 400, h: 96, label: saved.best > 1 ? 'はじめから' : 'あそぶ', act: () => startGame(0), main: true });
     if (saved.best > 1) b.push({ x: cx, y: y0 + 118, w: 400, h: 88, label: `つづきから（ステージ ${saved.best}）`, act: () => startGame(saved.best - 1), small: true });
     const y2 = y0 + (saved.best > 1 ? 228 : 118);
@@ -820,11 +836,11 @@ function sceneButtons() {
     return b;
   }
   if (scene === 'clear') {
-    if (sceneT < 0.6) return [];
-    const y = H * 0.4 + 200;
+    if (sceneT < 0.45) return [];
+    const y = clearBox().top + 310;
     return [
-      { x: cx, y, w: 400, h: 92, label: 'つぎの ステージ', act: nextStage, main: true },
-      { x: cx, y: y + 108, w: 400, h: 80, label: `かいぞう（ねじ ${saved.screws}）`, act: () => openGarage('clear'), small: true },
+      { x: cx, y, w: 400, h: 92, label: 'つぎの ステージ', act: nextStage, main: true, delay: 0.45 },
+      { x: cx, y: y + 108, w: 400, h: 80, label: `かいぞう（ねじ ${saved.screws}）`, act: () => openGarage('clear'), small: true, delay: 0.45 },
     ];
   }
   if (scene === 'garage') {
@@ -846,15 +862,16 @@ function sceneButtons() {
       { x: cx, y: y - 40, w: 380, h: 88, label: 'つづける', act: () => goScene('play'), main: true },
       { x: cx, y: y + 66, w: 380, h: 80, label: 'このステージを やりなおす', act: () => { run.lives = Math.max(1, run.lives); loadStage(run.stage); startStage(); }, small: true },
       { x: cx, y: y + 162, w: 380, h: 80, label: 'タイトルへ', act: () => { loadStage(run.stage); goScene('title'); } },
+      { x: cx, y: y + 250, w: 380, h: 64, label: saved.calm ? 'がめんの ゆれ: なし' : 'がめんの ゆれ: あり', act: () => { saved.calm = !saved.calm; save(saved); }, small: true },
     ];
   }
   if (scene === 'over') {
-    const y = H * 0.45;
+    const y = H * 0.45 - 10;
     return [
-      { x: cx, y: y, w: 400, h: 92, label: 'このステージから', act: retryStage, main: true },
-      { x: cx, y: y + 108, w: 400, h: 80, label: 'はじめから', act: () => startGame(0) },
-      { x: cx - 105, y: y + 204, w: 196, h: 80, label: 'かいぞう', act: () => openGarage('over') },
-      { x: cx + 105, y: y + 204, w: 196, h: 80, label: 'タイトルへ', act: () => goScene('title'), small: true },
+      { x: cx, y: y, w: 400, h: 92, label: 'このステージから', act: retryStage, main: true, delay: 0.15 },
+      { x: cx, y: y + 112, w: 400, h: 80, label: 'はじめから', act: () => startGame(0), delay: 0.15 },
+      { x: cx - 105, y: y + 212, w: 196, h: 80, label: 'かいぞう', act: () => openGarage('over'), delay: 0.15 },
+      { x: cx + 105, y: y + 212, w: 196, h: 80, label: 'タイトルへ', act: () => goScene('title'), small: true, delay: 0.15 },
     ];
   }
   if (scene === 'results') return [{ x: cx, y: H * 0.62, w: 360, h: 90, label: 'タイトルへ', act: () => goScene('title'), main: true }];
@@ -862,7 +879,9 @@ function sceneButtons() {
 }
 function uiTap(p) {
   if (sceneT < 0.25) return;
-  for (const b of sceneButtons()) if (Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.y - b.y) <= b.h / 2) { sfx('ui'); b.act(); return; }
+  for (const b of sceneButtons()) if (Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.y - b.y) <= b.h / 2) {
+    pressedBtn = { x: b.x, y: b.y, scene, until: sceneT + 0.12 }; sfx('ui'); b.act(); return;
+  }
   if (scene === 'intro') { goScene('play'); return; }
 }
 
@@ -919,7 +938,7 @@ function roundRect(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
-const WOODS = ['#e9c38a', '#dfb173', '#e9c38a', '#d8a463', '#e9c38a', '#dfb173', '#e46a5a', '#4f8fd6', '#f0c43c', '#62b06a'];
+const WOODS = ['#e9c38a', '#dfb173', '#e9c38a', '#d8a463', '#e9c38a', '#dfb173', '#e46a5a', '#a77bd8', '#f0c43c', '#62b06a']; // no blue: blue means the low striped tiles
 function cellHash(c, r) { let h = (c * 374761393 + r * 668265263) ^ 0x5bf03635; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0); }
 function drawLowBlock(c, r) {
   // a low tile: flat on the floor, glassy blue with diagonal stripes. Tanks stop at it, shots fly over it
@@ -1052,7 +1071,11 @@ function drawWorld() {
   drawBackdrop();
   const s = state;
   ctx.save();
-  if (s.shake > 0) ctx.translate((frand() - 0.5) * s.shake, (frand() - 0.5) * s.shake);
+  const tr = (s.trauma || 0), sh = tr * tr * (saved.calm ? 0 : 1);
+  if (sh > 0) { // summed sines under a decaying trauma: a thump, not static
+    const k = (s.shakeT || 0) + s.t * 30;
+    ctx.translate(14 * sh * Math.sin(k * 1.7), 10 * sh * Math.sin(k * 2.3));
+  }
   ctx.save(); ctx.beginPath(); ctx.rect(FX, FY - 20, COLS * C, ROWS * C + 20); ctx.clip();
   for (const m of s.marks) { // tread marks fade away
     ctx.globalAlpha = 0.16 * (1 - m.age / 14); ctx.fillStyle = '#6b4523';
@@ -1086,7 +1109,7 @@ function drawWorld() {
 }
 function drawHUD() {
   const y = topPad + 50;
-  text(`ステージ ${run.stage + 1}`, 74, y, 30, '#fff3dc', 'left', 900);
+  text(`ステージ ${run.stage + 1}`, 98, y, 30, '#fff3dc', 'left', 900);
   // enemies: one small tank per enemy of the stage, broken ones faded
   const es = STAGES[run.stage].join('').replace(/[^a-g]/g, '');
   const n = es.length, gap = Math.min(46, 250 / Math.max(1, n)), x0 = W / 2 + 10 - (n - 1) * gap / 2;
@@ -1123,8 +1146,9 @@ function drawScrewIcon(x, y, r) {
 function drawTray() {
   // the bottom bar: screws on the left, the mine button on the right. The whole screen drives and shoots.
   const my = (stripTop + stripBot) / 2;
-  drawScrewIcon(60, my, 20);
-  text(`${saved.screws}`, 90, my + 2, 32, '#fff3dc', 'left', 900);
+  const pk = 1 + 0.35 * hudPop * hudPop;
+  ctx.save(); ctx.translate(60, my); ctx.scale(pk, pk); drawScrewIcon(0, 0, 20); ctx.restore();
+  ctx.save(); ctx.translate(90, my + 2); ctx.scale(pk, pk); text(`${saved.screws}`, 0, 0, 32, hudPop > 0.3 ? '#ffe27a' : '#fff3dc', 'left', 900); ctx.restore();
   let stick = null; for (const v of ptrs.values()) if (v.role === 'stick') stick = v;
   const R = tune.stick_radius;
   if (stick && scene === 'play') {
@@ -1140,7 +1164,7 @@ function drawTray() {
   const b = MINE_BTN(), p = state.player, left = Math.max(0, pstat().mines - (p ? minesOut(p.id) : 0));
   ctx.fillStyle = '#5b3a22'; ctx.beginPath(); ctx.arc(b.x, b.y + 5, b.r, 0, TAU); ctx.fill();
   ctx.fillStyle = left ? '#fff3dc' : '#cdbb9c'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
-  const ms = b.r / 58;
+  const ms = b.r / 58 * (1 - 0.12 * Math.sin(Math.min(1, 1 - minePop) * Math.PI) * (minePop > 0 ? 1 : 0));
   ctx.fillStyle = '#3a3640'; ctx.beginPath(); ctx.arc(b.x, b.y - 10 * ms, 22 * ms, 0, TAU); ctx.fill();
   ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 5 * ms; ctx.beginPath(); ctx.arc(b.x, b.y - 10 * ms, 16 * ms, 0, TAU); ctx.stroke();
   ctx.fillStyle = '#ffd9a0'; ctx.beginPath(); ctx.arc(b.x, b.y - 11 * ms, 6 * ms, 0, TAU); ctx.fill();
@@ -1162,22 +1186,34 @@ function drawPlaque(cx, cy, w, h) {
   ctx.strokeStyle = 'rgba(150,90,40,0.25)'; ctx.lineWidth = 2;
   for (let i = 1; i < 5; i++) { const y = cy - h / 2 + i * h / 5; ctx.beginPath(); ctx.moveTo(cx - w / 2 + 20, y); ctx.quadraticCurveTo(cx, y + 6 * Math.sin(i), cx + w / 2 - 20, y); ctx.stroke(); }
 }
-function drawButton(b) {
+function drawButton(b, i = 0) {
+  const k = easeBack((sceneT - (b.delay || 0) - i * 0.05) / 0.28);
+  if (k <= 0.01) return;
+  const down = pressedBtn && pressedBtn.scene === scene && sceneT < pressedBtn.until && Math.abs(pressedBtn.x - b.x) < 1 && Math.abs(pressedBtn.y - b.y) < 1;
+  ctx.save(); ctx.translate(b.x, b.y + (down ? 4 : 0)); ctx.scale(k * (down ? 0.97 : 1), k * (down ? 0.97 : 1)); ctx.translate(-b.x, -b.y);
+  ctx.globalAlpha = Math.min(1, k);
+  drawButtonFace(b);
+  ctx.restore();
+}
+function drawButtonFace(b) {
   const x = b.x - b.w / 2, y = b.y - b.h / 2;
   ctx.fillStyle = '#5b3a22'; rrect(x, y + 6, b.w, b.h, 22); ctx.fill();
   ctx.fillStyle = b.main ? PLAYER_COL : '#fff3dc'; rrect(x, y, b.w, b.h, 22); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; rrect(x + 8, y + 5, b.w - 16, b.h * 0.35, 14); ctx.fill();
   text(b.label, b.x, b.y + 2, b.small ? 28 : 34, b.main ? '#fff8ea' : '#6b4226', 'center', 900);
 }
-function drawButtons() { for (const b of sceneButtons()) if (!b.card) drawButton(b); }
+function drawButtons() { let i = 0; for (const b of sceneButtons()) if (!b.card) drawButton(b, i++); }
+function titleTop() { return Math.max(topPad + 100, (H - 700) / 2); }
 function drawTitle() {
   dim();
-  const cy = H * 0.3;
+  const k = easeBack(sceneT / 0.45), cy = titleTop() + 125;
+  ctx.save(); ctx.translate(W / 2, cy); ctx.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k); ctx.translate(-W / 2, -cy);
   drawPlaque(W / 2, cy, 600, 250);
   textStroke('つみき', W / 2, cy - 48, 76, '#fff8ea', '#8a4a22', 14);
   textStroke('タンク', W / 2, cy + 40, 104, PLAYER_COL, '#5b3a22', 16);
   drawTank(W / 2 - 230, cy + 92, -0.2, -0.6, PLAYER_COL, 70, { player: true, look: looks() });
   drawTank(W / 2 + 230, cy + 92, 0.25, Math.PI + 0.5, KINDS.e.color, 70);
+  ctx.restore();
   drawButtons();
   text('仮の絵と音で 試作中', W / 2, H - botPad - 40, 20, 'rgba(255,243,220,0.7)', 'center', 700);
 }
@@ -1232,8 +1268,9 @@ function drawBlockAt(x, y, type) { // a block drawn at a screen spot, for the ho
 }
 function drawGarage() {
   textStroke('かいぞう', W / 2, topPad + 64, 52, '#fff8ea', INK, 10);
-  drawScrewIcon(W - 150, topPad + 64, 20);
-  text(`${saved.screws}`, W - 122, topPad + 66, 34, '#fff3dc', 'left', 900);
+  const pk = 1 + 0.35 * hudPop * hudPop;
+  ctx.save(); ctx.translate(W - 150, topPad + 64); ctx.scale(pk, pk); drawScrewIcon(0, 0, 20); ctx.restore();
+  ctx.save(); ctx.translate(W - 122, topPad + 66); ctx.scale(pk, pk); text(`${saved.screws}`, 0, 0, 34, hudPop > 0.3 ? '#ffe27a' : '#fff3dc', 'left', 900); ctx.restore();
   // the tank as it is now, turning on a plaque
   drawPlaque(W / 2, topPad + 205, 420, 200);
   drawTank(W / 2, topPad + 211, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.7, PLAYER_COL, 150, { player: true, look: looks(), rat: 0.6, t: sceneT, treadPh: sceneT * 30 });
@@ -1243,6 +1280,9 @@ function drawGarage() {
   for (const c of garageCards()) {
     const { q, slot } = c, own = saved.owned[slot].includes(q.id), on = saved.equip[slot] === q.id;
     const x = c.x - c.w / 2, y = c.y - c.h / 2;
+    const ck = easeBack((sceneT - 0.08 - PARTS[slot].indexOf(q) * 0.04) / 0.3);
+    const pop = cardPop.id === slot + q.id ? 1 + 0.05 * Math.sin(Math.min(1, (sceneT - cardPop.t) / 0.25) * Math.PI) : 1;
+    ctx.save(); ctx.translate(c.x, c.y); ctx.scale(ck * pop, ck * pop); ctx.translate(-c.x, -c.y); ctx.globalAlpha = Math.min(1, ck);
     ctx.fillStyle = '#5b3a22'; rrect(x, y + 5, c.w, c.h, 20); ctx.fill();
     ctx.fillStyle = on ? '#ffe7c2' : '#fff3dc'; rrect(x, y, c.w, c.h, 20); ctx.fill();
     if (on) { ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 5; rrect(x + 2, y + 2, c.w - 4, c.h - 4, 18); ctx.stroke(); }
@@ -1256,6 +1296,7 @@ function drawGarage() {
     ctx.fillStyle = on ? PLAYER_COL : can ? '#8a5a32' : '#c9b79a'; rrect(tx - 58, c.y - 24, 116, 48, 24); ctx.fill();
     if (!own) { drawScrewIcon(tx - 30, c.y, 13); text(tag, tx + 10, c.y + 2, 26, '#fff8ea', 'center', 900); }
     else text(tag, tx, c.y + 2, 22, '#fff8ea', 'center', 900);
+    ctx.restore();
   }
   if (garage.msg && sceneT - garage.msgT < 2.2) {
     const last = garageCards().slice(-1)[0];
@@ -1279,20 +1320,34 @@ function drawIntro() {
   text('タップで スタート', W / 2, cy + 160, 28, '#8a4a22', 'center', 900);
   ctx.globalAlpha = 1;
 }
+function clearBox() { const cy = H * 0.44; return { cy, top: cy - 250 }; }
 function drawClear() {
-  const k = Math.min(1, sceneT * 4), cy = H * 0.4;
-  ctx.save(); ctx.translate(W / 2, cy); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
-  textStroke('クリア！', 0, 0, 110, '#ffe27a', '#6b3a12', 18);
+  ctx.globalAlpha = easeOut(sceneT / 0.3); dim(); ctx.globalAlpha = 1;
+  const { cy, top } = clearBox();
+  const pk = easeBack(sceneT / 0.35);
+  ctx.save(); ctx.translate(W / 2, cy); ctx.scale(0.9 + 0.1 * pk, 0.9 + 0.1 * pk); ctx.translate(-W / 2, -cy);
+  ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy, 520, 500); ctx.globalAlpha = 1;
   ctx.restore();
-  drawScrewIcon(W / 2 - 120, cy + 92, 22);
-  textStroke(`ねじ +${state.got}`, W / 2 - 88, cy + 94, 40, '#fff8ea', INK, 8, 'left');
-  if (run.lifeUp) textStroke('ライフ +1', W / 2, cy + 150, 36, '#fff8ea', INK, 8);
+  const tk = easeBack((sceneT - 0.08) / 0.4);
+  ctx.save(); ctx.translate(W / 2, top + 70); ctx.scale(tk, tk);
+  textStroke('クリア！', 0, 0, 96, '#ffe27a', '#6b3a12', 16);
+  ctx.restore();
+  // screws count up, then the bonus line
+  const n = Math.round(state.got * easeOut((sceneT - 0.3) / 0.5));
+  if (sceneT > 0.25) {
+    drawScrewIcon(W / 2 - 92, top + 168, 22);
+    text(`ねじ +${n}`, W / 2 - 60, top + 170, 38, INK, 'left', 900);
+  }
+  if (run.lifeUp && sceneT > 0.6) text('ライフ +1', W / 2, top + 222, 30, '#8a3a22', 'center', 900);
 }
 function drawOver() {
   const cy = H * 0.45;
-  drawPlaque(W / 2, cy + 60, 520, 560);
-  textStroke('ゲームオーバー', W / 2, cy - 140, 56, '#fff8ea', INK, 12);
-  text(`ステージ ${run.stage + 1} まで きた`, W / 2, cy - 70, 28, INK);
+  const pk = easeBack(sceneT / 0.35);
+  ctx.save(); ctx.translate(W / 2, cy + 40); ctx.scale(0.9 + 0.1 * pk, 0.9 + 0.1 * pk); ctx.translate(-W / 2, -(cy + 40));
+  ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy + 40, 520, 560); ctx.globalAlpha = 1;
+  ctx.restore();
+  textStroke('ゲームオーバー', W / 2, cy - 170, 56, '#fff8ea', INK, 12);
+  text(`ステージ ${run.stage + 1} まで きた`, W / 2, cy - 102, 28, INK);
   drawButtons();
 }
 function drawResults() {
@@ -1323,6 +1378,7 @@ const shelfEl = document.getElementById('shelf');
 function step() {
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
   sceneT += STEP;
+  hudPop = Math.max(0, hudPop - STEP * 3); minePop = Math.max(0, minePop - STEP * 5);
   scenes[scene].update(STEP); hit.clear();
 }
 let last, acc = 0, ALPHA = 1;
