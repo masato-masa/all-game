@@ -1,5 +1,5 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Question: 「どこで変になったかを試しながら絞りこむ」楽しさが、開発の言葉なしで伝わるか
+// Question: 絵を送って猫たちの「くせ」を見ぬき、それを使って思いどおりの絵をとどける遊びが楽しいか
 // Date: 2026-12-14
 // Every tuning value lives here, each with value, min, max and step. The game reads them live
 // through tune.<name> (index.html). Stage budgets and pars live in levels.js.
