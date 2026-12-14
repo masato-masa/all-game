@@ -1,22 +1,22 @@
 <!doctype html>
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
-<!-- Question: パーツ選びと短い作戦だけで、毎回ちがうお題をどう達成するか考えるのが楽しいか？ -->
-<!-- Date: 2026-12-13 -->
+<!-- Question: 1体のロボのパーツと「もし〜なら〜」の作戦だけで、レース・迷路・すもう・悪路・運びのお題をこなせるか？ -->
+<!-- Date: 2026-12-14 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f3ead8">
 <title>ロボガレージ</title>
-<meta name="claude:search" content="ロボットのパーツと短い作戦を組んで、自動で進む勝負を見守るゲームの試作。レース、バトル、すもうの10のお題を、パーツ交換とレベル上げ、もし〜なら〜の作戦カードで達成する。おもちゃの作業台のような明るい画面で、スマホとPCで遊べる。オートバトル、ロボット作り、プログラミング風の戦略ゲーム。">
+<meta name="claude:search" content="1体のロボットを育てて、パーツと「もし〜なら〜」の作戦を組み、自動で進む勝負を見守るゲームの試作。レース、迷路、すもう、悪路、荷物運びの11のお題を、パーツ交換とレベル上げ、現実のロボのセンサーをもとにした条件で達成する。ダメージはなく、落とす・押し出す・転ばせるで勝ち負けが決まる。スマホとPCで遊べる。">
 <style>
   :root {
     --bg: #f3ead8; --ink: #2d2a26; --sub: #6b6257; --line: #d9ccb2;
-    --me: #23a596; --me-d: #17786d; --race: #3f7fd6; --battle: #e2603f; --sumo: #e39a2b;
+    --me: #23a596; --me-d: #17786d; --race: #3f7fd6; --maze: #7a5cc9; --sumo: #e39a2b; --rough: #8a6a3f; --carry: #d2604a;
     --card: #fffaf0; --gold: #d9a521; --ok: #2f9e5b; --ng: #d24a3a;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; color: var(--ink);
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; color: var(--ink); overscroll-behavior: none;
     font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }
   body { font-variant-numeric: tabular-nums; }
   canvas#game { display: block; position: fixed; inset: 0; }
@@ -24,63 +24,72 @@
   #ui > * { pointer-events: auto; }
   #ui > #hud { pointer-events: none; } #hud > * { pointer-events: auto; }
   button { font: inherit; color: inherit; cursor: pointer; border: 0; }
-  .screen { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
-    padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)); }
-  .wrap { max-width: 980px; margin: 0 auto; }
+  /* No screen scrolls: every screen fits, and long lists turn pages instead. */
+  .screen { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column;
+    padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); }
+  .wrap { width: 100%; max-width: 760px; margin: 0 auto; flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .btn { background: var(--me); color: #fff; border-radius: 14px; padding: 12px 20px; font-size: 18px; font-weight: 700;
     box-shadow: 0 4px 0 var(--me-d); }
   .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--me-d); }
   .btn.sub { background: #fff; color: var(--ink); box-shadow: 0 4px 0 var(--line); border: 2px solid var(--line); }
   .btn.small { font-size: 14px; padding: 7px 12px; border-radius: 10px; }
   .btn:disabled { opacity: .45; }
-  .topbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-  .topbar h2 { flex: 1; margin: 0; font-size: 19px; min-width: 140px; }
-  .coins { background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 4px 12px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
+  .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex: none; }
+  .topbar h2 { flex: 1; margin: 0; font-size: 17px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .coins { background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 4px 10px; font-weight: 700; display: flex; gap: 6px; align-items: center; flex: none; }
   .coin { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe58a, var(--gold)); border: 2px solid #b8861a; display: inline-block; vertical-align: -2px; }
-  #title { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+  #title { align-items: center; justify-content: flex-end; text-align: center; padding-bottom: max(40px, env(safe-area-inset-bottom)); }
   #title h1 { font-size: clamp(40px, 9vw, 72px); margin: 0 0 6px; letter-spacing: .04em; text-shadow: 0 3px 0 #fff; }
   #title p { margin: 0 0 18px; color: var(--sub); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .stage { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px; text-align: left; position: relative; min-height: 116px; box-shadow: 0 3px 0 var(--line); }
-  .stage .no { font-size: 13px; color: var(--sub); }
-  .stage .nm { font-weight: 700; font-size: 16px; margin: 4px 0 6px; line-height: 1.3; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; flex: 1; min-height: 0; align-content: start; }
+  @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  .stage { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 10px; text-align: left; position: relative; min-height: 96px; box-shadow: 0 3px 0 var(--line); }
+  .stage .no { font-size: 12px; color: var(--sub); }
+  .stage .nm { font-weight: 700; font-size: 15px; margin: 3px 0 5px; line-height: 1.3; }
   .stage .best { font-size: 12px; color: var(--ok); font-weight: 700; margin-top: 4px; }
   .stage.locked { opacity: .5; }
   .stage.next { border-color: var(--me); box-shadow: 0 3px 0 var(--me-d); }
+  .pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 10px 0 4px; flex: none; }
+  .foot { font-size: 12px; color: var(--sub); text-align: center; flex: none; line-height: 1.6; }
   .tag { display: inline-block; color: #fff; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
-  .tag.race { background: var(--race); } .tag.battle { background: var(--battle); } .tag.sumo { background: var(--sumo); }
-  .cols { display: grid; grid-template-columns: 1fr; gap: 12px; padding-bottom: 86px; }
-  .cols > div { display: grid; gap: 12px; align-content: start; }
-  @media (min-width: 820px) { .cols { grid-template-columns: 340px 1fr; } }
-  .panel { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px; }
-  .panel h3 { margin: 0 0 8px; font-size: 14px; color: var(--sub); }
+  .tag.race { background: var(--race); } .tag.maze { background: var(--maze); } .tag.sumo { background: var(--sumo); }
+  .tag.rough { background: var(--rough); } .tag.carry { background: var(--carry); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; flex: none; }
+  .tabs button { flex: 1; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 4px; font-weight: 700; font-size: 15px; }
+  .tabs button.on { background: var(--me); border-color: var(--me-d); color: #fff; }
+  .tabs.sm button { font-size: 13px; padding: 5px 2px; border-radius: 10px; }
+  .body { flex: 1; min-height: 0; overflow: hidden; padding-bottom: 76px; display: flex; flex-direction: column; gap: 8px; }
+  .panel { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 10px; }
+  .panel h3 { margin: 0 0 6px; font-size: 13px; color: var(--sub); }
   .goal { font-weight: 700; font-size: 16px; margin: 6px 0; }
-  .foe { display: flex; gap: 10px; align-items: center; }
-  .foe canvas, .course { background: #efe3c8; border-radius: 12px; border: 2px solid var(--line); flex: none; }
-  .foe .info { font-size: 13px; line-height: 1.5; }
-  .hint { background: #fff3c4; border: 2px solid #ecd27a; border-radius: 12px; padding: 8px 10px; font-size: 14px; margin-top: 8px; text-align: left; }
-  .robo { display: flex; gap: 12px; align-items: center; }
+  .preview { display: block; width: 100%; height: auto; max-height: 30vh; object-fit: contain; background: #efe3c8; border-radius: 12px; border: 2px solid var(--line); }
+  .foe { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+  .foe canvas { background: #efe3c8; border-radius: 12px; border: 2px solid var(--line); flex: none; }
+  .foe .info { font-size: 12px; line-height: 1.5; }
+  .hint { background: #fff3c4; border: 2px solid #ecd27a; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin-top: 8px; text-align: left; line-height: 1.5; }
+  .robo { display: flex; gap: 10px; align-items: center; }
   .robo canvas { flex: none; border-radius: 12px; }
-  .stats { flex: 1; font-size: 13px; }
-  .stat { display: grid; grid-template-columns: 82px 1fr 36px; align-items: center; gap: 6px; margin: 3px 0; }
-  .bar { height: 10px; background: #e9dfca; border-radius: 6px; overflow: hidden; }
+  .stats { flex: 1; font-size: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+  .stat { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 4px; }
+  .bar { height: 8px; background: #e9dfca; border-radius: 6px; overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--me); border-radius: 6px; transition: width .2s; }
-  .slot { border-top: 2px dashed var(--line); padding: 10px 0 8px; }
-  .slot:first-of-type { border-top: 0; padding-top: 0; }
-  .slot-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 700; flex-wrap: wrap; }
+  .total { grid-column: 1 / -1; font-weight: 700; font-size: 14px; margin-top: 2px; }
+  .slot-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 700; flex-wrap: wrap; font-size: 14px; }
   .slot-h .lv { margin-left: auto; font-size: 13px; color: var(--sub); font-weight: 400; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 6px 10px; text-align: left; min-width: 96px; flex: 1 1 120px; }
-  .chip b { display: block; font-size: 14px; }
+  .chips { display: flex; gap: 6px; }
+  .chip { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; text-align: left; flex: 1 1 0; min-width: 0; }
+  .chip b { display: block; font-size: 13px; }
   .chip small { color: var(--sub); font-size: 11px; display: block; line-height: 1.35; }
   .chip.on { border-color: var(--me); background: #e3f6f2; }
   .chip.lock { opacity: .45; }
-  .rule { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; margin: 6px 0; }
-  .rule .n { width: 22px; height: 22px; border-radius: 50%; background: var(--me); color: #fff; font-size: 13px; display: grid; place-items: center; font-weight: 700; flex: none; }
+  .rule { display: flex; align-items: center; gap: 5px; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 5px 6px; margin: 5px 0; font-size: 13px; }
+  .rule .n { width: 22px; height: 22px; border-radius: 50%; background: var(--me); color: #fff; font-size: 12px; display: grid; place-items: center; font-weight: 700; flex: none; }
   .rule.else .n { background: var(--sub); }
-  select { font: inherit; font-size: 15px; padding: 6px 8px; border-radius: 10px; border: 2px solid var(--line); background: #fffdf7; color: var(--ink); max-width: 44vw; }
-  .rule .ops { margin-left: auto; display: flex; gap: 4px; }
-  .icon { width: 32px; height: 32px; border-radius: 9px; background: #f2ead9; font-weight: 700; }
+  .rule select { flex: 1 1 0; min-width: 0; width: 0; }
+  .rule .w { flex: none; color: var(--sub); }
+  select { font: inherit; font-size: 14px; padding: 5px 4px; border-radius: 9px; border: 2px solid var(--line); background: #fffdf7; color: var(--ink); }
+  .rule .ops { display: flex; gap: 3px; flex: none; }
+  .icon { width: 30px; height: 30px; border-radius: 9px; background: #f2ead9; font-weight: 700; }
   .startbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); background: linear-gradient(rgba(243,234,216,0), var(--bg) 35%); display: flex; justify-content: center; }
   .startbar .btn { min-width: 220px; font-size: 20px; }
   .shelf { position: fixed; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); text-decoration: none; display: inline-block; z-index: 5; }
@@ -92,7 +101,8 @@
   .sheet p { margin: 6px 0; }
   .sheet .row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
   .new { background: #e3f6f2; border-radius: 12px; padding: 8px; margin-top: 8px; font-weight: 700; }
-  .keys { font-size: 12px; color: var(--sub); margin-top: 10px; line-height: 1.6; }
+  .keys { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.6; }
+  .note { font-size: 12px; color: var(--sub); line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -122,7 +132,7 @@ function rng() { // mulberry32: the match needs no randomness; effects may use t
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const events = []; // window.game.events: anything the game wants a run to see
-const { PARTS, SLOTS, SLOT_NAME, LV_MAX, CONDS, ACTS, MAX_RULES, STAGES, FOES } = SIM;
+const { PARTS, SLOTS, SLOT_NAME, LV_MAX, CONDS, ACTS, MAX_RULES, STAGES, FOES, CELL, DIRS } = SIM;
 
 // ---- Screen ---------------------------------------------------------------------------
 const canvas = document.getElementById('game');
@@ -135,7 +145,7 @@ function fit() { // fills the window at any size and pixel ratio
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   ctx.setTransform(r, 0, 0, r, 0, 0);
 }
-addEventListener('resize', () => { fit(); if (scene) drawFrame(); }); fit();
+addEventListener('resize', () => { fit(); if (scene) { drawFrame(); if (scene === 'garage') drawGaragePreviews(); } }); fit();
 function text(s, x, y, size, c, align = 'center', weight = 700) {
   ctx.fillStyle = c; ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align;
   ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
@@ -182,21 +192,21 @@ function tone(freq, dur, type = 'square', vol = 0.2, at = 0) {
   o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
 }
 
-// ---- Save: progress, coins, owned parts, part levels, the loadout and the programs ----------
-const SAVE_KEY = 'robo-garage-v1';
+// ---- Save: one robot (parts, levels) and one program, shared by every お題 ----------------------
+const SAVE_KEY = 'robo-garage-v2'; // v1 had a program per kind of お題; this one does not read it
 function freshSave() {
   return {
     cleared: STAGES.map(() => false), best: STAGES.map(() => null), fails: STAGES.map(() => 0), coins: 0,
-    owned: ['body.normal', 'legs.tire', 'arm.punch', 'engine.normal'],
-    lv: {}, build: { body: 'normal', legs: 'tire', arm: 'punch', engine: 'normal' },
-    prog: { race: { rules: [], fallback: 'follow' }, battle: { rules: [], fallback: 'attack' }, sumo: { rules: [], fallback: 'approach' } },
+    owned: ['body.normal', 'legs.tire', 'arm.bumper', 'engine.normal'],
+    lv: {}, build: { body: 'normal', legs: 'tire', arm: 'bumper', engine: 'normal' },
+    prog: { rules: [], fallback: 'go' },
   };
 }
 let save;
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.cleared && s.cleared.length === STAGES.length && s.prog && s.build) return s;
+    if (s && s.cleared && s.cleared.length === STAGES.length && s.prog && Array.isArray(s.prog.rules) && s.build) return s;
   } catch (e) {}
   return freshSave();
 }
@@ -205,19 +215,22 @@ const lvOfBuild = () => { const o = {}; for (const k of SLOTS) o[k] = save.lv[k 
 const owns = key => save.owned.includes(key);
 
 // ---- Scenes ------------------------------------------------------------------------------
-// title → select (お題) → garage (パーツと作戦) → play (見守る) → results; figures shows every robot.
+// title → select (お題) → garage (お題 / パーツ / 作戦) → play (見守る) → results; figures shows every robot.
 let scene, state;
+const PAGE = 6; // お題 cards per page
 function reset() {
   seed = Number(params.get('seed')) || CONFIG.seed;
   if (!save) save = (params.get('fresh') || params.get('scene')) ? freshSave() : loadSave();
-  state = { t: 0, score: 0, gained: '', stage: firstOpen(), match: null, speed: 1, fx: [], result: null, cam: null, endT: 0, lastLog: 0 };
+  const first = firstOpen();
+  state = { t: 0, score: 0, gained: '', stage: first, match: null, speed: 1, fx: [], result: null, cam: null, endT: 0, lastLog: 0,
+    tab: 'task', slot: 'body', page: Math.floor(first / PAGE) };
 }
 function firstOpen() { const i = save.cleared.indexOf(false); return i < 0 ? STAGES.length - 1 : i; }
 const unlockedStage = i => i === 0 || save.cleared[i - 1] || save.cleared[i];
+const player = () => ({ build: save.build, lv: lvOfBuild(), rules: save.prog.rules, fallback: save.prog.fallback });
 
 function startMatch() {
-  const st = STAGES[state.stage], p = save.prog[st.type];
-  state.match = SIM.newMatch(state.stage, { build: save.build, lv: lvOfBuild(), rules: p.rules, fallback: p.fallback });
+  state.match = SIM.newMatch(state.stage, player());
   state.result = null; state.fx = []; state.cam = null; state.lastLog = 0; state.endT = 0;
   events.push({ type: 'start', stage: state.stage + 1 });
   go('play'); tone(523, 0.12); tone(784, 0.18, 'square', 0.15, 0.12);
@@ -233,7 +246,7 @@ function finishMatch() {
       save.cleared[i] = true;
       for (const u of st.unlock) if (!owns(u)) { save.owned.push(u); res.unlocked.push(u); }
     }
-    if (st.type === 'race' && (save.best[i] == null || m.t < save.best[i])) save.best[i] = +m.t.toFixed(1);
+    if (save.best[i] == null || m.t < save.best[i]) save.best[i] = +m.t.toFixed(1);
     state.score += res.coins; state.gained = m.reason;
     tone(659, 0.12); tone(880, 0.25, 'square', 0.2, 0.12);
   } else {
@@ -246,7 +259,8 @@ function finishMatch() {
   go('results');
 }
 function go(s) { scene = s; renderUI(); }
-function nextStage() { if (state.stage < STAGES.length - 1) { state.stage++; go('garage'); } else go('select'); }
+function openGarage(i) { state.stage = i; state.tab = 'task'; state.page = Math.floor(i / PAGE); go('garage'); }
+function nextStage() { if (state.stage < STAGES.length - 1) openGarage(state.stage + 1); else go('select'); }
 
 const scenes = {
   title: {
@@ -254,7 +268,7 @@ const scenes = {
     draw() { drawGarageBackdrop(); drawTitleArt(); },
   },
   select: {
-    update() { if (pressed('Enter')) { state.stage = firstOpen(); go('garage'); } else if (pressed('Escape')) go('title'); },
+    update() { if (pressed('Enter')) openGarage(firstOpen()); else if (pressed('Escape')) go('title'); },
     draw() { drawGarageBackdrop(); },
   },
   garage: {
@@ -271,10 +285,10 @@ const scenes = {
       let k = state.speed * tune.watch_speed;
       while (k > 0 && !m.over) { SIM.stepMatch(m, Math.min(1, k) * dt); k -= 1; }
       for (; state.lastLog < m.log.length; state.lastLog++) {
-        const e = m.log[state.lastLog], tgt = e.who === 'me' ? m.foe : m.me;
-        state.fx.push({ x: tgt.x + (rng() - 0.5) * 16, y: tgt.y - tgt.s.size - 10, t: 0.8,
-          txt: m.type === 'battle' ? '-' + Math.max(1, Math.round(e.dmg)) : 'ドン', c: e.who === 'me' ? '#17786d' : '#b2402a' });
-        tone(e.who === 'me' ? 330 : 196, 0.08, 'square', 0.12);
+        const e = m.log[state.lastLog], b = m.bots.find(o => o.side === e.who) || m.me;
+        if (e.kind === 'bump') { state.fx.push({ x: e.x + (rng() - 0.5) * 16, y: e.y - 24, t: 0.7, txt: 'ドン', c: '#b2402a' }); tone(170, 0.08, 'square', 0.12); }
+        else if (e.kind === 'drop') { state.fx.push({ x: b.x, y: b.y - b.s.size - 16, t: 1, txt: 'おとした', c: '#d24a3a' }); tone(260, 0.12, 'triangle', 0.12); }
+        else if (e.kind === 'deliver') { state.fx.push({ x: b.x, y: b.y - b.s.size - 16, t: 1, txt: '+1', c: b === m.me ? '#17786d' : '#b2402a' }); tone(b === m.me ? 880 : 330, 0.1, 'square', 0.12); }
       }
       for (const f of state.fx) { f.t -= dt; f.y -= 30 * dt; }
       state.fx = state.fx.filter(f => f.t > 0);
@@ -301,13 +315,14 @@ const scenes = {
 
 // ---- Drawing: robots (placeholder art drawn in code; final art comes later) ---------------
 // Every part has its own outline: tires, treads or a hover skirt; a round, boxy or eight-sided
-// body; a punch, drill or bumper in front; a small, normal or twin-pipe engine behind.
+// body; a bumper, wedge or grabber in front; a small, normal or twin-pipe engine behind.
 function drawBot(c, b, x, y, h, color, o = {}) {
   const r = PARTS.body[b.body].size;
   const ink = '#2d2a26';
   c.save(); c.translate(x, y); c.rotate(h);
+  if (o.lift) c.scale(1.08, 1.08);
   c.lineJoin = 'round'; c.lineWidth = 2;
-  c.fillStyle = 'rgba(45,42,38,.16)'; c.beginPath(); c.ellipse(3, 5, r * 1.25, r * 1.15, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(45,42,38,.16)'; c.beginPath(); c.ellipse(3 + (o.lift ? 4 : 0), 5 + (o.lift ? 4 : 0), r * 1.25, r * 1.15, 0, 0, Math.PI * 2); c.fill();
   const spin = o.spin || 0;
   if (b.legs === 'tire') {
     for (const sx of [-0.62, 0.62]) for (const sy of [-1, 1]) {
@@ -342,20 +357,16 @@ function drawBot(c, b, x, y, h, color, o = {}) {
   }
   if (o.dash) { c.fillStyle = '#ffb02e'; for (const sy of [-0.3, 0.3]) { c.beginPath(); c.moveTo(-r * 1.5, sy * r - r * 0.14); c.lineTo(-r * (2.1 + 0.3 * Math.sin(spin * 0.3)), sy * r); c.lineTo(-r * 1.5, sy * r + r * 0.14); c.fill(); } }
   // arm (front)
-  const reach = (o.swing || 0) > 0 ? 1 : 0;
   c.strokeStyle = ink; c.lineWidth = 2;
-  if (b.arm === 'punch') {
-    const ex = r * (1.05 + 0.5 * reach);
-    c.fillStyle = '#a9a294'; c.fillRect(r * 0.6, -r * 0.12, ex - r * 0.6, r * 0.24); c.strokeRect(r * 0.6, -r * 0.12, ex - r * 0.6, r * 0.24);
-    c.fillStyle = color; rr(c, ex - 2, -r * 0.32, r * 0.5, r * 0.64, r * 0.16); c.fill(); c.stroke();
-    c.strokeStyle = 'rgba(45,42,38,.5)'; c.lineWidth = 1.5; for (const sy of [-0.1, 0.1]) { c.beginPath(); c.moveTo(ex + r * 0.12, sy * r); c.lineTo(ex + r * 0.42, sy * r); c.stroke(); }
-  } else if (b.arm === 'drill') {
-    const bx = r * (0.85 + 0.25 * reach);
-    c.fillStyle = '#cfc8b8'; c.beginPath(); c.moveTo(bx, -r * 0.4); c.lineTo(bx + r * 1.0, 0); c.lineTo(bx, r * 0.4); c.closePath(); c.fill(); c.stroke();
-    c.strokeStyle = '#7d7668'; c.lineWidth = 1.5; const ph = (spin * 0.01) % 0.25;
-    for (let k = 0.08 + ph; k < 0.85; k += 0.25) { c.beginPath(); c.moveTo(bx + r * k, -r * 0.4 * (1 - k)); c.lineTo(bx + r * (k + 0.12), r * 0.4 * (1 - k - 0.12)); c.stroke(); }
+  if (b.arm === 'wedge') { // a low ramp that slides under the other robot
+    c.fillStyle = '#b9b2a2'; c.beginPath(); c.moveTo(r * 0.75, -r * 0.95); c.lineTo(r * 1.75, -r * 0.55); c.lineTo(r * 1.75, r * 0.55); c.lineTo(r * 0.75, r * 0.95); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(45,42,38,.45)'; c.lineWidth = 1.5; for (const k of [1.0, 1.25, 1.5]) { c.beginPath(); c.moveTo(r * k, -r * (0.95 - (k - 0.75) * 0.4)); c.lineTo(r * k, r * (0.95 - (k - 0.75) * 0.4)); c.stroke(); }
+  } else if (b.arm === 'grabber') { // two claws that close around a box
+    c.fillStyle = '#a9a294'; c.fillRect(r * 0.6, -r * 0.14, r * 0.5, r * 0.28); c.strokeRect(r * 0.6, -r * 0.14, r * 0.5, r * 0.28);
+    c.fillStyle = color; c.lineWidth = 2;
+    for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(r * 1.0, sy * r * 0.12); c.quadraticCurveTo(r * 1.5, sy * r * 0.95, r * 1.95, sy * r * 0.5); c.lineTo(r * 1.7, sy * r * 0.42); c.quadraticCurveTo(r * 1.4, sy * r * 0.6, r * 1.1, sy * r * 0.05); c.closePath(); c.fill(); c.stroke(); }
   } else { // bumper: a wide curved plate on two struts
-    const bx = r * (1.05 + 0.3 * reach);
+    const bx = r * 1.05;
     c.strokeStyle = '#2d2a26'; c.lineWidth = 3; for (const sy of [-0.45, 0.45]) { c.beginPath(); c.moveTo(r * 0.7, sy * r); c.lineTo(bx, sy * r * 1.05); c.stroke(); }
     c.fillStyle = '#f2c14e'; c.lineWidth = 2;
     c.beginPath(); c.arc(bx - r * 1.3, 0, r * 1.6, -0.62, 0.62); c.arc(bx - r * 1.3, 0, r * 1.32, 0.62, -0.62, true); c.closePath(); c.fill(); c.stroke();
@@ -381,11 +392,11 @@ function drawAntenna(c, kind, r, color) {
   else if (kind === 'horns') { c.fillStyle = '#f5ead2'; for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(r * 0.1, sy * r * 0.5); c.quadraticCurveTo(r * 0.9, sy * r * 1.2, r * 0.55, sy * r * 0.3); c.closePath(); c.fill(); c.stroke(); } }
   else if (kind === 'fin') { c.fillStyle = '#ffd34d'; c.beginPath(); c.moveTo(-r * 0.7, 0); c.lineTo(r * 0.1, -r * 0.18); c.lineTo(r * 0.1, r * 0.18); c.closePath(); c.fill(); c.stroke(); }
   else if (kind === 'spring') { c.beginPath(); for (let k = 0; k <= 8; k++) c.lineTo(-r * 0.25 + (k % 2 ? 5 : -5), -k * r * 0.1); c.stroke(); c.fillStyle = '#ff8fa0'; c.beginPath(); c.arc(-r * 0.25, -r * 0.88, r * 0.15, 0, Math.PI * 2); c.fill(); c.stroke(); }
-  else if (kind === 'plates') { c.fillStyle = '#8d8578'; for (const sy of [-1, 1]) { rr(c, -r * 0.6, sy * r * 0.55 - r * 0.15, r * 0.9, r * 0.3, 3); c.fill(); c.stroke(); } }
   else if (kind === 'crown') { c.fillStyle = '#ffd34d'; c.beginPath(); c.moveTo(-r * 0.55, -r * 0.35); c.lineTo(-r * 0.55, r * 0.35); c.lineTo(-r * 0.05, r * 0.35); c.lineTo(-r * 0.3, r * 0.15); c.lineTo(-r * 0.05, 0); c.lineTo(-r * 0.3, -r * 0.15); c.lineTo(-r * 0.05, -r * 0.35); c.closePath(); c.fill(); c.stroke(); }
 }
+const botColor = b => b.side === 'me' ? '#23a596' : FOES[b.kind].color;
 
-// ---- Drawing: places ---------------------------------------------------------------------
+// ---- Drawing: places -----------------------------------------------------------------------
 function drawGarageBackdrop() {
   ctx.fillStyle = '#f3ead8'; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgba(180,160,120,.18)'; ctx.lineWidth = 1;
@@ -396,27 +407,55 @@ function drawTitleArt() {
   const s = Math.min(W, H) / 420, t = state.t;
   ctx.save(); ctx.translate(W / 2, H * 0.36); ctx.scale(s, s);
   ctx.strokeStyle = '#d9ccb2'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, 150, 0, Math.PI * 2); ctx.stroke();
-  drawBot(ctx, { body: 'normal', legs: 'tire', arm: 'punch', engine: 'turbo' }, -70 + Math.sin(t * 2) * 6, 10, -0.15, '#23a596', { spin: t * 60, dash: true });
+  drawBot(ctx, { body: 'normal', legs: 'tire', arm: 'bumper', engine: 'turbo' }, -70 + Math.sin(t * 2) * 6, 10, -0.15, '#23a596', { spin: t * 60, dash: true });
   drawBot(ctx, FOES.dosun.build, 80 - Math.sin(t * 2) * 6, -10, Math.PI + 0.2, FOES.dosun.color, { antenna: 'horns', spin: t * 40, eye: '#ffe08a' });
   ctx.restore();
 }
-function trackBounds(tr) {
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const p of tr.pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
-  const m = tr.width; return { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m };
+function worldBounds(m) {
+  if (m.track) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const p of m.track.pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const g = m.track.width; return { x0: x0 - g, y0: y0 - g, x1: x1 + g, y1: y1 + g };
+  }
+  if (m.maze) return { x0: m.maze.x0 - 30, y0: m.maze.y0 - 30, x1: -m.maze.x0 + 30, y1: -m.maze.y0 + 30 };
+  if (m.ring) { const R = m.ring + 50; return { x0: -R, y0: -R, x1: R, y1: R }; }
+  return { x0: -m.arena.w / 2 - 30, y0: -m.arena.h / 2 - 30, x1: m.arena.w / 2 + 30, y1: m.arena.h / 2 + 30 };
 }
-function drawTrack(c, tr, ls = 1) {
+const ZONE_COLOR = { sand: '#e6cf98', ice: '#cfe9f4', slope: '#a7a093' };
+function drawTrack(c, m, ls = 1) {
+  const tr = m.track, rough = m.type === 'rough', P = tr.pts;
   c.lineCap = 'round'; c.lineJoin = 'round';
-  const path = () => { c.beginPath(); tr.pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); };
-  path(); c.strokeStyle = '#e2b93b'; c.lineWidth = tr.width + 14; c.stroke();
-  path(); c.strokeStyle = '#8f8a82'; c.lineWidth = tr.width; c.stroke();
-  c.strokeStyle = '#e6cf98'; c.lineWidth = tr.width; c.lineCap = 'butt';
-  let on = false; c.beginPath();
-  for (const p of tr.pts) { if (p.sand) { if (!on) { c.moveTo(p.x, p.y); on = true; } else c.lineTo(p.x, p.y); } else on = false; }
-  c.stroke(); c.lineCap = 'round';
-  c.fillStyle = 'rgba(176,140,80,.5)';
-  for (let i = 0; i < tr.pts.length; i += 2) { const p = tr.pts[i]; if (!p.sand) continue; const a = p.ang + Math.PI / 2, k = (((i * 37) % 11) - 5) / 5 * tr.width * 0.4; c.beginPath(); c.arc(p.x + Math.cos(a) * k, p.y + Math.sin(a) * k, 2.5, 0, Math.PI * 2); c.fill(); }
-  c.setLineDash([18, 22]); path(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 3 * ls; c.stroke(); c.setLineDash([]);
+  const path = (a = 0, b = P.length - 1) => { c.beginPath(); for (let i = a; i <= b; i++) i > a ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y); };
+  if (rough) { path(); c.strokeStyle = '#4a3c2e'; c.lineWidth = tr.width + 18; c.stroke(); } // the cliff edge
+  else { path(); c.strokeStyle = '#b9a77d'; c.lineWidth = tr.width + 150; c.stroke(); path(); c.strokeStyle = '#cfe0a6'; c.lineWidth = tr.width + 136; c.stroke(); // the fence
+    path(); c.strokeStyle = '#e2b93b'; c.lineWidth = tr.width + 14; c.stroke(); }
+  path(); c.strokeStyle = rough ? '#b49a74' : '#8f8a82'; c.lineWidth = tr.width; c.stroke();
+  // zones: sand, ice, slopes
+  c.lineCap = 'butt';
+  for (let i = 0; i < P.length - 1;) {
+    const z = P[i].zone; let j = i; while (j < P.length - 1 && P[j + 1].zone === z) j++;
+    if (z) { path(i, Math.min(P.length - 1, j + 1)); c.strokeStyle = ZONE_COLOR[z]; c.lineWidth = tr.width; c.stroke(); }
+    i = j + 1;
+  }
+  for (let i = 0; i < P.length; i += 3) { // texture: sand grains, ice streaks, downhill arrows
+    const p = P[i]; if (!p.zone) continue;
+    const nx = -Math.sin(p.ang), ny = Math.cos(p.ang), k = (((i * 37) % 11) - 5) / 5 * tr.width * 0.38;
+    if (p.zone === 'sand') { c.fillStyle = 'rgba(176,140,80,.5)'; c.beginPath(); c.arc(p.x + nx * k, p.y + ny * k, 2.5, 0, Math.PI * 2); c.fill(); }
+    else if (p.zone === 'ice' && i % 9 === 0) { c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2; c.beginPath(); c.moveTo(p.x + nx * k - Math.cos(p.ang) * 10, p.y + ny * k - Math.sin(p.ang) * 10); c.lineTo(p.x + nx * k + Math.cos(p.ang) * 10, p.y + ny * k + Math.sin(p.ang) * 10); c.stroke(); }
+    else if (p.zone === 'slope' && i % 12 === 0) { // a chevron pointing downhill
+      const s = p.side, cx = p.x, cy = p.y, ax = nx * s, ay = ny * s, tx = Math.cos(p.ang), ty = Math.sin(p.ang);
+      c.strokeStyle = 'rgba(80,70,55,.55)'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(cx - ax * 12 + tx * 10, cy - ay * 12 + ty * 10); c.lineTo(cx + ax * 6, cy + ay * 6); c.lineTo(cx - ax * 12 - tx * 10, cy - ay * 12 - ty * 10); c.stroke();
+    }
+  }
+  for (const st of tr.steps) { // steps: a raised band across the road
+    let i = 0; while (i < P.length - 1 && P[i].d < st.d) i++;
+    const p = P[i]; c.save(); c.translate(p.x, p.y); c.rotate(p.ang);
+    c.fillStyle = '#7a644a'; c.fillRect(-7, -tr.width / 2, 14, tr.width); c.fillStyle = '#c9b08a'; c.fillRect(-7, -tr.width / 2, 5, tr.width);
+    c.restore();
+  }
+  c.lineCap = 'round';
+  if (!rough) { c.setLineDash([18, 22]); path(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 3 * ls; c.stroke(); c.setLineDash([]); }
   const line = (p, checker) => {
     const n = 8, cell = tr.width / n;
     c.save(); c.translate(p.x, p.y); c.rotate(p.ang);
@@ -426,7 +465,66 @@ function drawTrack(c, tr, ls = 1) {
     }
     c.restore();
   };
-  line(tr.pts[0], false); line(tr.pts[tr.pts.length - 1], true);
+  line(P[0], false); line(P[P.length - 1], true);
+}
+function drawFlag(c, x, y, s = 1) {
+  c.strokeStyle = '#2d2a26'; c.lineWidth = 3 * s; c.beginPath(); c.moveTo(x - 6 * s, y + 18 * s); c.lineTo(x - 6 * s, y - 20 * s); c.stroke();
+  c.fillStyle = '#e2603f'; c.beginPath(); c.moveTo(x - 6 * s, y - 20 * s); c.lineTo(x + 16 * s, y - 13 * s); c.lineTo(x - 6 * s, y - 6 * s); c.closePath(); c.fill();
+}
+function drawMaze(c, m) {
+  const mz = m.maze, w = mz.w * CELL, h = mz.h * CELL;
+  c.fillStyle = '#f6eedb'; rr(c, mz.x0, mz.y0, w, h, 10); c.fill();
+  const [gr, gc] = mz.goal; c.fillStyle = 'rgba(226,96,63,.18)'; c.fillRect(mz.x0 + gc * CELL, mz.y0 + gr * CELL, CELL, CELL);
+  c.fillStyle = 'rgba(35,165,150,.14)'; // cells the robot has passed: what '前に通った道' remembers
+  for (const k of m.me.visited.keys()) { const [r, cc] = k.split(',').map(Number); c.fillRect(mz.x0 + cc * CELL + 4, mz.y0 + r * CELL + 4, CELL - 8, CELL - 8); }
+  c.strokeStyle = '#8d8578'; c.lineWidth = 9; c.lineCap = 'round';
+  c.beginPath();
+  for (let r = 0; r < mz.h; r++) for (let cc = 0; cc < mz.w; cc++) {
+    const x = mz.x0 + cc * CELL, y = mz.y0 + r * CELL;
+    if (!mz.open(r, cc, 0)) { c.moveTo(x + CELL, y); c.lineTo(x + CELL, y + CELL); }
+    if (!mz.open(r, cc, 1)) { c.moveTo(x, y + CELL); c.lineTo(x + CELL, y + CELL); }
+    if (cc === 0 && !mz.open(r, cc, 2)) { c.moveTo(x, y); c.lineTo(x, y + CELL); }
+    if (r === 0 && !mz.open(r, cc, 3)) { c.moveTo(x, y); c.lineTo(x + CELL, y); }
+  }
+  c.stroke();
+  const [fx, fy] = SIM.cellXY(mz, gr, gc); drawFlag(c, fx, fy);
+}
+function drawRing(c, m) {
+  const R = m.ring;
+  c.fillStyle = '#d9c9a6'; c.beginPath(); c.arc(0, 0, R + 40, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#f6eedb'; c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.stroke();
+  c.strokeStyle = '#e39a2b'; c.lineWidth = 3; c.setLineDash([10, 12]); c.beginPath(); c.arc(0, 0, R - 70, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+  c.strokeStyle = '#c9b898'; c.lineWidth = 3; for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 60, -40); c.lineTo(sx * 60, 40); c.stroke(); }
+}
+function drawArena(c, m) {
+  const a = m.arena, g = m.goalZone;
+  c.fillStyle = '#f6eedb'; rr(c, -a.w / 2, -a.h / 2, a.w, a.h, 18); c.fill();
+  c.strokeStyle = 'rgba(180,160,120,.3)'; c.lineWidth = 1;
+  for (let x = -a.w / 2 + 40; x < a.w / 2; x += 40) { c.beginPath(); c.moveTo(x, -a.h / 2); c.lineTo(x, a.h / 2); c.stroke(); }
+  for (let y = -a.h / 2 + 40; y < a.h / 2; y += 40) { c.beginPath(); c.moveTo(-a.w / 2, y); c.lineTo(a.w / 2, y); c.stroke(); }
+  c.fillStyle = 'rgba(47,158,91,.18)'; rr(c, g[0], g[1], g[2], g[3], 12); c.fill();
+  c.strokeStyle = '#2f9e5b'; c.lineWidth = 3; c.setLineDash([10, 8]); rr(c, g[0], g[1], g[2], g[3], 12); c.stroke(); c.setLineDash([]);
+  c.save(); c.globalAlpha = 0.6; c.fillStyle = '#2f9e5b'; c.font = `700 26px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ゴール', g[0] + g[2] / 2, g[1] + g[3] / 2); c.restore();
+  c.strokeStyle = '#8d8578'; c.lineWidth = 10; rr(c, -a.w / 2, -a.h / 2, a.w, a.h, 18); c.stroke();
+}
+function drawBox(c, it) {
+  c.save(); c.translate(it.x, it.y);
+  c.fillStyle = it.done ? '#c9a86a' : '#d9a85a'; c.strokeStyle = '#7a5a2c'; c.lineWidth = 2;
+  c.fillRect(-13, -13, 26, 26); c.strokeRect(-13, -13, 26, 26);
+  c.beginPath(); c.moveTo(-13, 0); c.lineTo(13, 0); c.moveTo(0, -13); c.lineTo(0, 13); c.stroke();
+  c.restore();
+}
+function drawWorld(c, m) { // the place, its boxes and every robot, in world units
+  if (m.track) drawTrack(c, m); else if (m.maze) drawMaze(c, m); else if (m.ring) drawRing(c, m); else drawArena(c, m);
+  for (const it of m.items) if (!it.by) drawBox(c, it);
+  for (const b of m.bots) {
+    if (b.out) c.globalAlpha = 0.4;
+    drawBot(c, b.build, b.x, b.y, b.h, botColor(b), { spin: m.t * Math.hypot(b.vx, b.vy) * 0.6, dash: b.dashT > 0, lift: b.liftT > 0,
+      hitFx: b.impactT > 0.3 ? 1 : 0, antenna: b.side === 'me' ? 'flag' : FOES[b.kind].antenna, eye: b.side === 'me' ? '#8ff0e0' : '#ffe08a' });
+    c.globalAlpha = 1;
+  }
+  for (const it of m.items) if (it.by) drawBox(c, it); // a held box sits in the arm, over the robot
 }
 function camFor(m) {
   if (m.track) {
@@ -436,47 +534,27 @@ function camFor(m) {
     state.cam.x += (tx - state.cam.x) * 0.12; state.cam.y += (ty - state.cam.y) * 0.12;
     return { x: state.cam.x, y: state.cam.y, z };
   }
-  const w = m.arena.ring ? m.arena.ring * 2 + 120 : m.arena.w + 60, h = m.arena.ring ? w : m.arena.h + 60;
-  return { x: 0, y: 0, z: Math.min(W / w, (H - 150) / h) };
+  const b = worldBounds(m);
+  return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z: Math.min(W / (b.x1 - b.x0), (H - 150) / (b.y1 - b.y0)) };
 }
 function drawMatch() {
   const m = state.match;
-  ctx.fillStyle = m && m.track ? '#cfe0a6' : '#e7dcc4'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = !m ? '#e7dcc4' : m.type === 'race' ? '#cfe0a6' : m.type === 'rough' ? '#6f5b45' : '#e7dcc4'; ctx.fillRect(0, 0, W, H);
   if (!m) return;
   const cam = camFor(m);
   ctx.save(); ctx.translate(W / 2, H / 2 + (m.track ? 0 : 10)); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
-  if (m.track) {
-    ctx.fillStyle = 'rgba(110,140,60,.3)';
-    const b = trackBounds(m.track);
-    for (let x = Math.floor(b.x0 / 60) * 60; x < b.x1; x += 60) for (let y = Math.floor(b.y0 / 60) * 60; y < b.y1; y += 60) if ((((x + y) / 60) % 2 + 2) % 2 === 0) ctx.fillRect(x, y, 4, 4);
-    drawTrack(ctx, m.track);
-  } else if (m.arena.ring) {
-    const R = m.arena.ring;
-    ctx.fillStyle = '#d9c9a6'; ctx.beginPath(); ctx.arc(0, 0, R + 40, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f6eedb'; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8; ctx.stroke();
-    ctx.strokeStyle = '#e39a2b'; ctx.lineWidth = 3; ctx.setLineDash([10, 12]); ctx.beginPath(); ctx.arc(0, 0, R - 70, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = '#c9b898'; ctx.lineWidth = 3; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * 60, -40); ctx.lineTo(sx * 60, 40); ctx.stroke(); }
-  } else {
-    const a = m.arena; ctx.fillStyle = '#f6eedb'; rr(ctx, -a.w / 2, -a.h / 2, a.w, a.h, 18); ctx.fill();
-    ctx.strokeStyle = 'rgba(180,160,120,.3)'; ctx.lineWidth = 1;
-    for (let x = -a.w / 2 + 40; x < a.w / 2; x += 40) { ctx.beginPath(); ctx.moveTo(x, -a.h / 2); ctx.lineTo(x, a.h / 2); ctx.stroke(); }
-    for (let y = -a.h / 2 + 40; y < a.h / 2; y += 40) { ctx.beginPath(); ctx.moveTo(-a.w / 2, y); ctx.lineTo(a.w / 2, y); ctx.stroke(); }
-    ctx.strokeStyle = '#8d8578'; ctx.lineWidth = 10; rr(ctx, -a.w / 2, -a.h / 2, a.w, a.h, 18); ctx.stroke();
+  if (m.type === 'rough') { // rocks far below the road
+    ctx.fillStyle = 'rgba(40,30,20,.25)'; const b = worldBounds(m);
+    for (let x = Math.floor(b.x0 / 70) * 70; x < b.x1; x += 70) for (let y = Math.floor(b.y0 / 70) * 70; y < b.y1; y += 70) if ((((x * 7 + y * 3) / 70) % 5 + 5) % 5 === 0) { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); }
   }
-  const bots = m.foe ? [m.me, m.foe] : [m.me];
-  for (const b of bots) {
-    const isMe = b === m.me, f = isMe ? null : FOES[b.kind];
-    drawBot(ctx, b.build, b.x, b.y, b.h, isMe ? '#23a596' : f.color,
-      { spin: m.t * Math.hypot(b.vx, b.vy) * 0.6, swing: b.swing, hitFx: b.hitFx, dash: b.dashT > 0, antenna: isMe ? 'flag' : f.antenna, eye: isMe ? '#8ff0e0' : '#ffe08a' });
-  }
-  for (const b of bots) bubble(b, b === m.me, cam.z);
+  drawWorld(ctx, m);
+  for (const b of m.bots) if (!b.out) bubble(b, b === m.me, cam.z);
   for (const f of state.fx) { ctx.globalAlpha = Math.min(1, f.t * 2); text(f.txt, f.x, f.y, 20 / cam.z, f.c); ctx.globalAlpha = 1; }
   ctx.restore();
   drawHUD(m);
 }
 function bubble(b, isMe, z) { // which line of the program is running right now
-  const label = (b.rule >= 0 ? '①②③④'[b.rule] + ' ' : '') + ACTS[b.act].name;
+  const label = (b.rule >= 0 ? '①②③④⑤⑥'[b.rule] + ' ' : '') + ACTS[b.act].name;
   const fs = 14 / z, y = b.y - b.s.size * 1.7 - 20 / z;
   ctx.font = `700 ${fs}px ${FONT}`; const w = ctx.measureText(label).width + 14 / z, h = fs * 1.6;
   ctx.fillStyle = isMe ? 'rgba(255,255,255,.95)' : 'rgba(255,240,232,.92)'; ctx.strokeStyle = isMe ? '#23a596' : '#e2603f'; ctx.lineWidth = 2 / z;
@@ -491,50 +569,50 @@ function drawHUD(m) {
   const left = Math.max(0, st.limit - m.t);
   text(`のこり ${left.toFixed(1)} 秒`, pad + 12, top + 40, 15, left < 5 ? '#d24a3a' : '#6b6257', 'left');
   if (state.speed > 1) text('2倍速', pad + 140, top + 40, 15, '#3f7fd6', 'left');
-  const barW = Math.min(200, (W - 40) / 2.3), by = H - 46;
-  if (m.type === 'battle') {
-    hp(pad, by, barW, m.me, '#23a596', 'じぶん'); hp(W - pad - barW, by, barW, m.foe, FOES[m.foe.kind].color, FOES[m.foe.kind].name);
+  const by = H - 46, me = m.me;
+  const flags = []; // what the robot senses right now, the same words as the program
+  for (const c of ['front', 'edge', 'impact', 'tilt', 'spin', 'pushed', 'holding']) if (SIM.condNow && SIM.condNow(m, me, c)) flags.push(CONDS[c].name);
+  if (m.track) {
+    const p = Math.min(1, me.prog / m.track.len), w = W - pad * 2;
+    ctx.fillStyle = 'rgba(255,250,240,.9)'; rr(ctx, pad, by, w, 26, 13); ctx.fill();
+    ctx.fillStyle = m.type === 'race' ? '#3f7fd6' : '#8a6a3f'; rr(ctx, pad + 3, by + 3, Math.max(20, (w - 6) * p), 20, 10); ctx.fill();
+    for (const b of m.bots) if (b !== me) { const q = Math.min(1, b.prog / m.track.len); ctx.fillStyle = botColor(b); ctx.beginPath(); ctx.arc(pad + 3 + (w - 6) * q, by + 13, 7, 0, Math.PI * 2); ctx.fill(); }
+    text(`ゴールまで ${Math.round(p * 100)}%`, pad + w / 2, by + 13, 13, '#2d2a26');
+    const zone = m.track.pts[me.ti || 0].zone;
+    const where = zone === 'sand' ? '砂の上' : zone === 'ice' ? '氷の上' : zone === 'slope' ? '坂の上' : '';
+    if (where) label(pad, by - 34, where, '#6b4f22', 'left');
+    if (m.type === 'race' && SIM.nearestOn(m.track, me.x, me.y, me.ti).dist > m.track.width / 2) label(pad + (where ? 90 : 0), by - 34, '道の外！', '#d24a3a', 'left');
+    miniMap(m);
+  } else if (m.type === 'carry') {
+    label(pad, by, `じぶん ${me.delivered} / ${st.need}`, '#17786d', 'left');
+    for (const b of m.bots) if (b !== me) label(W - pad, by, `${FOES[b.kind].name} ${b.delivered} / ${st.need}`, '#b2402a', 'right');
   } else if (m.type === 'sumo') {
     label(pad, by, 'じぶん', '#17786d', 'left'); label(W - pad, by, FOES[m.foe.kind].name, '#b2402a', 'right');
-  } else {
-    const p = Math.min(1, m.me.prog / m.track.len), w = W - pad * 2;
-    ctx.fillStyle = 'rgba(255,250,240,.9)'; rr(ctx, pad, by, w, 26, 13); ctx.fill();
-    ctx.fillStyle = '#3f7fd6'; rr(ctx, pad + 3, by + 3, Math.max(20, (w - 6) * p), 20, 10); ctx.fill();
-    text(`ゴールまで ${Math.round(p * 100)}%`, pad + w / 2, by + 13, 13, '#2d2a26');
-    const tp = m.track.pts[m.me.ti || 0];
-    if (tp.sand) label(pad, by - 22, '砂の上', '#9a6f1e', 'left');
-    if (Math.hypot(m.me.x - tp.x, m.me.y - tp.y) > m.track.width / 2) label(pad + 90, by - 22, '道の外！', '#d24a3a', 'left');
-    miniMap(m);
-  }
+  } else label(pad, by, `通ったマス ${me.visited.size}`, '#17786d', 'left');
+  if (flags.length) { ctx.font = `700 13px ${FONT}`; const s = flags.join('・'); const w = Math.min(W - 24, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(45,42,38,.72)'; rr(ctx, pad, top + 64, w, 24, 10); ctx.fill(); text(s, pad + 10, top + 76, 13, '#fff', 'left'); }
 }
 function label(x, y, s, c, align) {
   ctx.font = `700 15px ${FONT}`; const w = ctx.measureText(s).width + 20;
   ctx.fillStyle = 'rgba(255,250,240,.92)'; rr(ctx, align === 'left' ? x : x - w, y - 2, w, 28, 10); ctx.fill();
   text(s, align === 'left' ? x + 10 : x - 10, y + 12, 15, c, align);
 }
-function hp(x, y, w, b, c, name) {
-  ctx.fillStyle = 'rgba(255,250,240,.92)'; rr(ctx, x, y - 22, w, 52, 12); ctx.fill();
-  text(name, x + 10, y - 8, 13, '#2d2a26', 'left');
-  text(`HP ${Math.max(0, Math.ceil(b.hp))}`, x + w - 10, y - 8, 13, '#2d2a26', 'right');
-  ctx.fillStyle = '#e9dfca'; rr(ctx, x + 8, y + 6, w - 16, 14, 7); ctx.fill();
-  if (b.hp > 0) { ctx.fillStyle = c; rr(ctx, x + 8, y + 6, Math.max(6, (w - 16) * b.hp / b.s.hp), 14, 7); ctx.fill(); }
-}
 function miniMap(m) {
-  const b = trackBounds(m.track), size = Math.min(150, W * 0.32), s = size / Math.max(b.x1 - b.x0, b.y1 - b.y0);
+  const b = worldBounds(m), size = Math.min(150, W * 0.32), s = size / Math.max(b.x1 - b.x0, b.y1 - b.y0);
   const mw = (b.x1 - b.x0) * s, mh = (b.y1 - b.y0) * s;
-  const x0 = W - mw - 18, y0 = H - 46 - 34 - mh;
+  const x0 = W - mw - 18, y0 = H - 46 - 40 - mh;
   ctx.fillStyle = 'rgba(255,250,240,.85)'; rr(ctx, x0 - 6, y0 - 6, mw + 12, mh + 12, 10); ctx.fill();
   ctx.save(); ctx.translate(x0 - b.x0 * s, y0 - b.y0 * s); ctx.scale(s, s);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); m.track.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
   ctx.strokeStyle = '#8f8a82'; ctx.lineWidth = 6 / s; ctx.stroke();
-  ctx.fillStyle = '#23a596'; ctx.beginPath(); ctx.arc(m.me.x, m.me.y, 5 / s, 0, Math.PI * 2); ctx.fill();
+  for (const bt of m.bots) { ctx.fillStyle = botColor(bt); ctx.beginPath(); ctx.arc(bt.x, bt.y, 5 / s, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
 }
 function drawFigures() { // every robot and part shape side by side, for the outline check
   drawGarageBackdrop();
-  const items = [{ n: 'じぶん（はじめ）', b: { body: 'normal', legs: 'tire', arm: 'punch', engine: 'normal' }, c: '#23a596', a: 'flag' }];
+  const items = [{ n: 'じぶん（はじめ）', b: freshSave().build, c: '#23a596', a: 'flag' }];
   for (const k in FOES) items.push({ n: FOES[k].name, b: FOES[k].build, c: FOES[k].color, a: FOES[k].antenna });
-  items.push({ n: 'かるい体・ホバー・ドリル', b: { body: 'light', legs: 'hover', arm: 'drill', engine: 'small' }, c: '#23a596', a: 'flag' });
+  items.push({ n: 'かるい体・ホバー・くさび', b: { body: 'light', legs: 'hover', arm: 'wedge', engine: 'small' }, c: '#23a596', a: 'flag' });
+  items.push({ n: 'おもい体・キャタピラ・つかみ手', b: { body: 'heavy', legs: 'tread', arm: 'grabber', engine: 'turbo' }, c: '#23a596', a: 'flag' });
   const cols = Math.max(1, Math.round(Math.sqrt(items.length * W / H))), rows = Math.ceil(items.length / cols), cw = W / cols, ch = H / rows;
   const z = Math.min(cw, ch) / 120;
   items.forEach((it, i) => {
@@ -544,14 +622,14 @@ function drawFigures() { // every robot and part shape side by side, for the out
   });
 }
 
-// ---- The DOM screens: お題選び, ガレージ (parts and program), 結果 --------------------------
+// ---- The DOM screens: お題選び, ガレージ (お題 / パーツ / 作戦), 結果. Nothing scrolls. ------------
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const TYPE_NAME = { race: 'レース', battle: 'バトル', sumo: 'すもう' };
+const TYPE_NAME = { race: 'レース', maze: '迷路', sumo: 'すもう', rough: '悪路', carry: '運び' };
 const partName = key => { const [s, p] = key.split('.'); return PARTS[s][p].name; };
 function renderUI() {
   if (!state) return;
   let h = '';
-  if (scene === 'title') h = `<div class="screen" id="title"><h1>${TITLE}</h1><p>パーツと作戦を組んで、あとは見守るだけ</p>
+  if (scene === 'title') h = `<div class="screen" id="title"><h1>${TITLE}</h1><p>ロボ1体を育てて、作戦を組んで、あとは見守るだけ</p>
       <button class="btn" data-act="toSelect">はじめる</button><div class="keys">${CONTROLS.map(esc).join('<br>')}</div></div>
       <a class="btn sub small shelf" href="${SHELF_URL}">← ゲーム棚へ</a>`;
   else if (scene === 'select') h = selectHTML();
@@ -566,56 +644,67 @@ function renderUI() {
 }
 function coinsHTML() { return `<span class="coins"><i class="coin"></i>${save.coins}</span>`; }
 function selectHTML() {
-  const next = firstOpen();
+  const next = firstOpen(), pages = Math.ceil(STAGES.length / PAGE), p = Math.min(state.page, pages - 1);
+  const list = STAGES.map((st, i) => [st, i]).slice(p * PAGE, p * PAGE + PAGE);
   return `<div class="screen"><div class="wrap">
     <div class="topbar"><button class="btn sub small" data-act="toTitle">もどる</button><h2>お題をえらぶ</h2>${coinsHTML()}
       <button class="btn sub small" data-act="mute">${muted ? '音なし' : '音あり'}</button></div>
-    <div class="grid">${STAGES.map((st, i) => {
+    <div class="grid">${list.map(([st, i]) => {
       const open = unlockedStage(i), done = save.cleared[i];
       return `<button class="stage ${open ? '' : 'locked'} ${i === next && !done ? 'next' : ''}" data-act="stage" data-i="${i}" ${open ? '' : 'disabled'}>
         <div class="no">お題 ${i + 1}</div><div class="nm">${esc(st.name)}</div>
         <span class="tag ${st.type}">${TYPE_NAME[st.type]}</span>
         ${done ? `<div class="best">クリア${save.best[i] != null ? '　' + save.best[i] + '秒' : ''}</div>` : (open ? '' : '<div class="no">まえのお題をクリアで開く</div>')}
       </button>`; }).join('')}</div>
-    <p class="keys">クリアするとコインと新しいパーツがもらえます。コインでパーツのレベルを上げられます。<br>
-      <button class="btn sub small" data-act="resetSave">はじめからにする</button></p>
+    <div class="pager"><button class="btn sub small" data-act="page" data-d="-1" ${p > 0 ? '' : 'disabled'}>← まえ</button>
+      <span>${p + 1} / ${pages}</span><button class="btn sub small" data-act="page" data-d="1" ${p < pages - 1 ? '' : 'disabled'}>つぎ →</button></div>
+    <div class="foot">ロボは1体だけ。クリアでコインとパーツが増え、どのお題にも同じロボと作戦で挑みます。<br>
+      <button class="btn sub small" data-act="resetSave">はじめからにする</button></div>
   </div></div>`;
 }
+function statsHTML(s) {
+  const row = (n, v, max) => `<div class="stat"><span>${n}</span><span class="bar"><i style="width:${Math.max(4, Math.min(100, v / max * 100))}%"></i></span></div>`;
+  const total = Math.round(s.speed * 0.25 + s.force * 0.3 + s.stab * 16 + s.grip * 9 + s.climb * 14);
+  return `<div class="stats">${row('速さ', s.speed, 400)}${row('加速', s.accel, 240)}${row('押す力', s.force, 220)}${row('安定', s.stab, 2.6)}
+    ${row('すべりにくさ', s.grip, 2.6)}${row('段差', s.climb, 2.5)}${row('重さ', s.weight, 26)}<div class="stat"><span></span><span></span></div>
+    <div class="total">総合性能 ${total}</div></div>`;
+}
 function garageHTML() {
-  const i = state.stage, st = STAGES[i], prog = save.prog[st.type];
-  const s = SIM.statsOf(save.build, lvOfBuild());
-  const showHint = i === 0 || save.fails[i] > 0;
-  const foe = st.foe ? FOES[st.foe] : null;
-  const top = `<div class="topbar"><button class="btn sub small" data-act="toSelect">お題一覧</button><h2>お題 ${i + 1}　${esc(st.name)}</h2>${coinsHTML()}</div>`;
-  const task = `<div class="panel"><h3>お題</h3><span class="tag ${st.type}">${TYPE_NAME[st.type]}</span>
-      <div class="goal">${esc(st.goal)}</div>
-      ${foe ? `<div class="foe"><canvas id="foeCv" width="96" height="96" style="width:96px;height:96px"></canvas>
-        <div class="info"><b>あいて：${esc(foe.name)}</b><br>${esc(foe.about)}<br>${SLOTS.map(k => esc(PARTS[k][foe.build[k]].name)).join('・')}<br>
-        作戦：${foe.rules.map(r => esc(CONDS[r.c].name + '→' + ACTS[r.a].name)).concat(['それ以外→' + esc(ACTS[foe.fallback].name)]).join(' / ')}</div></div>`
-      : `<canvas id="courseCv" class="course" width="300" height="170" style="width:100%;max-width:300px;height:auto"></canvas>
-         <div class="keys">${st.track.sand.length ? '黄色っぽいところは砂地。タイヤだとおそくなる。' : '灰色の道を外れると、とてもおそくなる。'}</div>`}
-      ${showHint ? `<div class="hint">${esc(st.hint)}</div>` : ''}</div>`;
-  const statRow = (n, v, max, shown) => `<div class="stat"><span>${n}</span><span class="bar"><i style="width:${Math.max(4, Math.min(100, v / max * 100))}%"></i></span><span>${shown}</span></div>`;
-  const robo = `<div class="panel"><h3>いまのロボ</h3><div class="robo"><canvas id="meCv" width="120" height="120" style="width:120px;height:120px"></canvas>
-      <div class="stats">${statRow('速さ', s.speed, 300, Math.round(s.speed))}${statRow('押す力', s.force, 180, Math.round(s.force))}${statRow('HP', s.hp, 230, s.hp)}
-      ${statRow('かたさ', s.armor, 6, s.armor)}${statRow('攻撃', s.dmg / s.cd, 20, (s.dmg / s.cd).toFixed(1))}${statRow('すべりにくさ', s.grip, 2.6, s.grip.toFixed(1))}${statRow('重さ', s.weight, 30, s.weight)}</div></div></div>`;
-  const slots = `<div class="panel"><h3>パーツ</h3>${SLOTS.map(k => {
-      const cur = save.build[k], key = k + '.' + cur, lv = save.lv[key] || 1, cost = lv === 1 ? tune.lv2_cost : tune.lv3_cost;
-      return `<div class="slot"><div class="slot-h">${SLOT_NAME[k]}<span class="lv">${esc(PARTS[k][cur].name)} Lv${lv}</span>
-        ${lv < LV_MAX ? `<button class="btn small" data-act="lvup" data-k="${k}" ${save.coins < cost ? 'disabled' : ''}>レベルアップ <i class="coin"></i>${cost}</button>` : '<span class="lv">最大レベル</span>'}</div>
+  const i = state.stage, st = STAGES[i], prog = save.prog;
+  const top = `<div class="topbar"><button class="btn sub small" data-act="toSelect">お題一覧</button><h2>お題 ${i + 1}　${esc(st.name)}</h2>${coinsHTML()}</div>
+    <div class="tabs">${[['task', 'お題'], ['parts', 'パーツ'], ['prog', '作戦']].map(([k, n]) => `<button class="${state.tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${n}</button>`).join('')}</div>`;
+  let body = '';
+  if (state.tab === 'task') {
+    const others = st.foes || st.rivals || [];
+    const foe = others.length ? FOES[others[0]] : null;
+    const showHint = i === 0 || save.fails[i] > 0;
+    body = `<div class="panel"><span class="tag ${st.type}">${TYPE_NAME[st.type]}</span><div class="goal">${esc(st.goal)}</div>
+      <canvas id="placeCv" class="preview" width="600" height="320"></canvas>
+      ${foe ? `<div class="foe"><canvas id="foeCv" width="72" height="72" style="width:72px;height:72px"></canvas>
+        <div class="info"><b>${st.foes ? 'あいて' : 'ライバル'}：${esc(foe.name)}</b>　${esc(foe.about)}<br>
+        作戦：${foe.rules.map(r => esc(CONDS[r.c].name + '→' + ACTS[r.a].name)).concat(['他→' + esc(ACTS[foe.fallback].name)]).join(' / ')}</div></div>` : ''}
+      ${showHint ? `<div class="hint">${esc(st.hint)}</div>` : '<div class="note">しっぱいすると、ヒントが出ます。</div>'}</div>`;
+  } else if (state.tab === 'parts') {
+    const k = state.slot, cur = save.build[k], key = k + '.' + cur, lv = save.lv[key] || 1, cost = lv === 1 ? tune.lv2_cost : tune.lv3_cost;
+    body = `<div class="panel"><div class="robo"><canvas id="meCv" width="96" height="96" style="width:96px;height:96px"></canvas>${statsHTML(SIM.statsOf(save.build, lvOfBuild()))}</div></div>
+      <div class="panel"><div class="tabs sm">${SLOTS.map(s => `<button class="${s === k ? 'on' : ''}" data-act="slot" data-k="${s}">${SLOT_NAME[s]}</button>`).join('')}</div>
+        <div class="slot-h">${esc(PARTS[k][cur].name)} Lv${lv}
+          ${lv < LV_MAX ? `<span class="lv"><button class="btn small" data-act="lvup" data-k="${k}" ${save.coins < cost ? 'disabled' : ''}>レベルアップ <i class="coin"></i>${cost}</button></span>` : '<span class="lv">最大レベル</span>'}</div>
         <div class="chips">${Object.keys(PARTS[k]).map(p => {
           const pk = k + '.' + p, have = owns(pk);
           return `<button class="chip ${cur === p ? 'on' : ''} ${have ? '' : 'lock'}" data-act="part" data-k="${k}" data-p="${p}" ${have ? '' : 'disabled'}>
-            <b>${esc(PARTS[k][p].name)}${have && save.lv[pk] > 1 ? ' Lv' + save.lv[pk] : ''}</b><small>${have ? esc(PARTS[k][p].desc) : 'まだ持っていない'}</small></button>`; }).join('')}</div></div>`; }).join('')}</div>`;
-  const cOpts = sel => Object.keys(CONDS).filter(c => CONDS[c].for.includes(st.type)).map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>${CONDS[c].name}</option>`).join('');
-  const aOpts = sel => Object.keys(ACTS).filter(a => ACTS[a].for.includes(st.type)).map(a => `<option value="${a}" ${a === sel ? 'selected' : ''}>${ACTS[a].name}</option>`).join('');
-  const rules = `<div class="panel"><h3>作戦（上から読んで、さいしょに当てはまった行を実行）</h3>
-      ${prog.rules.map((r, j) => `<div class="rule"><span class="n">${j + 1}</span>もし<select data-act="cond" data-j="${j}">${cOpts(r.c)}</select>なら<select data-act="action" data-j="${j}">${aOpts(r.a)}</select>
+            <b>${esc(PARTS[k][p].name)}${have && save.lv[pk] > 1 ? ' Lv' + save.lv[pk] : ''}</b><small>${have ? esc(PARTS[k][p].desc) : 'まだ持っていない'}</small></button>`; }).join('')}</div></div>`;
+  } else {
+    const cOpts = sel => Object.keys(CONDS).map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>${CONDS[c].name}</option>`).join('');
+    const aOpts = sel => Object.keys(ACTS).map(a => `<option value="${a}" ${a === sel ? 'selected' : ''}>${ACTS[a].name}</option>`).join('');
+    body = `<div class="panel"><h3>上から順に見て、さいしょに当てはまった行を実行。どのお題でも同じ作戦です。</h3>
+      ${prog.rules.map((r, j) => `<div class="rule"><span class="n">${j + 1}</span><select data-act="cond" data-j="${j}" aria-label="もし">${cOpts(r.c)}</select><span class="w">なら</span><select data-act="action" data-j="${j}" aria-label="すること">${aOpts(r.a)}</select>
         <span class="ops"><button class="icon" data-act="up" data-j="${j}" aria-label="上へ" ${j ? '' : 'disabled'}>↑</button><button class="icon" data-act="del" data-j="${j}" aria-label="消す">×</button></span></div>`).join('')}
       ${prog.rules.length < MAX_RULES ? `<button class="btn sub small" data-act="addRule">＋ 作戦を足す（あと ${MAX_RULES - prog.rules.length} 行）</button>` : ''}
-      <div class="rule else"><span class="n">他</span>どれでもないとき<select data-act="fallback">${aOpts(prog.fallback)}</select></div>
-      <div class="keys">${TYPE_NAME[st.type]}の作戦は、${TYPE_NAME[st.type]}のお題どうしで共通です。</div></div>`;
-  return `<div class="screen"><div class="wrap">${top}<div class="cols"><div>${task}${robo}</div><div>${rules}${slots}</div></div></div></div>
+      <div class="rule else"><span class="n">他</span><span class="w">どれでもないとき</span><select data-act="fallback" aria-label="どれでもないとき">${aOpts(prog.fallback)}</select></div>
+      <div class="note">条件は、本物のロボのセンサーをまねています。たとえば「衝撃を受けた」は掃除ロボのバンパー、「足元の端が近い」は段差センサーです。</div></div>`;
+  }
+  return `<div class="screen"><div class="wrap">${top}<div class="body">${body}</div></div></div>
     <div class="startbar"><button class="btn" data-act="start">スタート</button></div>`;
 }
 function resultsHTML() {
@@ -635,39 +724,39 @@ function resultsHTML() {
 function drawGaragePreviews() {
   const st = STAGES[state.stage];
   const me = document.getElementById('meCv');
-  if (me) { const c = me.getContext('2d'); c.fillStyle = '#efe3c8'; c.fillRect(0, 0, 120, 120); drawBot(c, save.build, 64, 62, -Math.PI / 2, '#23a596', { antenna: 'flag' }); }
+  if (me) { const c = me.getContext('2d'); c.fillStyle = '#efe3c8'; c.fillRect(0, 0, 96, 96); c.save(); c.translate(50, 50); c.scale(0.8, 0.8); drawBot(c, save.build, 0, 0, -Math.PI / 2, '#23a596', { antenna: 'flag' }); c.restore(); }
   const fc = document.getElementById('foeCv');
-  if (fc) { const f = FOES[st.foe], c = fc.getContext('2d'); c.fillStyle = '#efe3c8'; c.fillRect(0, 0, 96, 96); c.save(); c.translate(50, 50); c.scale(0.78, 0.78); drawBot(c, f.build, 0, 0, -Math.PI / 2, f.color, { antenna: f.antenna, eye: '#ffe08a' }); c.restore(); }
-  const cc = document.getElementById('courseCv');
-  if (cc) {
-    const tr = SIM.buildTrack(st.track), b = trackBounds(tr), c = cc.getContext('2d');
-    const s = Math.min(300 / (b.x1 - b.x0), 170 / (b.y1 - b.y0));
-    c.fillStyle = '#cfe0a6'; c.fillRect(0, 0, 300, 170);
-    c.save(); c.translate((300 - (b.x1 - b.x0) * s) / 2 - b.x0 * s, (170 - (b.y1 - b.y0) * s) / 2 - b.y0 * s); c.scale(s, s); drawTrack(c, tr, 0.5 / s); c.restore();
+  if (fc) { const f = FOES[(st.foes || st.rivals)[0]], c = fc.getContext('2d'); c.fillStyle = '#efe3c8'; c.fillRect(0, 0, 72, 72); c.save(); c.translate(37, 38); c.scale(0.6, 0.6); drawBot(c, f.build, 0, 0, -Math.PI / 2, f.color, { antenna: f.antenna, eye: '#ffe08a' }); c.restore(); }
+  const pc = document.getElementById('placeCv');
+  if (pc) { // the whole place with the robots at the start
+    const m = SIM.newMatch(state.stage, player()), b = worldBounds(m), c = pc.getContext('2d'), cw = pc.width, ch = pc.height;
+    const s = Math.min(cw / (b.x1 - b.x0), ch / (b.y1 - b.y0));
+    c.fillStyle = m.type === 'race' ? '#cfe0a6' : m.type === 'rough' ? '#6f5b45' : '#efe3c8'; c.fillRect(0, 0, cw, ch);
+    c.save(); c.translate((cw - (b.x1 - b.x0) * s) / 2 - b.x0 * s, (ch - (b.y1 - b.y0) * s) / 2 - b.y0 * s); c.scale(s, s); drawWorld(c, m); c.restore();
   }
 }
 ui.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.tagName === 'SELECT') return;
   startAudio(); tone(660, 0.04, 'square', 0.08);
-  const act = t.dataset.act, st = STAGES[state.stage], prog = save.prog[st.type];
+  const act = t.dataset.act, prog = save.prog;
   switch (act) {
-    case 'toSelect': go('select'); break;
+    case 'toSelect': state.page = Math.floor(state.stage / PAGE); go('select'); break;
     case 'toTitle': go('title'); break;
-    case 'stage': state.stage = +t.dataset.i; go('garage'); break;
-    case 'part': save.build[t.dataset.k] = t.dataset.p; writeSave(); keepScroll(renderUI); break;
+    case 'page': state.page = Math.max(0, Math.min(Math.ceil(STAGES.length / PAGE) - 1, state.page + Number(t.dataset.d))); renderUI(); break;
+    case 'stage': openGarage(+t.dataset.i); break;
+    case 'tab': state.tab = t.dataset.t; renderUI(); break;
+    case 'slot': state.slot = t.dataset.k; renderUI(); break;
+    case 'part': save.build[t.dataset.k] = t.dataset.p; writeSave(); renderUI(); break;
     case 'lvup': {
       const k = t.dataset.k, key = k + '.' + save.build[k], lv = save.lv[key] || 1, cost = lv === 1 ? tune.lv2_cost : tune.lv3_cost;
-      if (lv < LV_MAX && save.coins >= cost) { save.coins -= cost; save.lv[key] = lv + 1; writeSave(); tone(880, 0.12); keepScroll(renderUI); }
+      if (lv < LV_MAX && save.coins >= cost) { save.coins -= cost; save.lv[key] = lv + 1; writeSave(); tone(880, 0.12); renderUI(); }
       break;
     }
     case 'addRule':
-      if (prog.rules.length < MAX_RULES) {
-        prog.rules.push({ c: Object.keys(CONDS).find(c => c !== 'always' && CONDS[c].for.includes(st.type)), a: Object.keys(ACTS).find(a => ACTS[a].for.includes(st.type)) });
-        writeSave(); keepScroll(renderUI);
-      }
+      if (prog.rules.length < MAX_RULES) { prog.rules.push({ c: 'front', a: 'stop' }); writeSave(); renderUI(); }
       break;
-    case 'del': prog.rules.splice(+t.dataset.j, 1); writeSave(); keepScroll(renderUI); break;
-    case 'up': { const j = +t.dataset.j; [prog.rules[j - 1], prog.rules[j]] = [prog.rules[j], prog.rules[j - 1]]; writeSave(); keepScroll(renderUI); break; }
+    case 'del': prog.rules.splice(+t.dataset.j, 1); writeSave(); renderUI(); break;
+    case 'up': { const j = +t.dataset.j; [prog.rules[j - 1], prog.rules[j]] = [prog.rules[j], prog.rules[j - 1]]; writeSave(); renderUI(); break; }
     case 'start': startMatch(); break;
     case 'speed': state.speed = state.speed === 1 ? 2 : 1; renderUI(); break;
     case 'pause': go(scene === 'pause' ? 'play' : 'pause'); break;
@@ -682,10 +771,9 @@ ui.addEventListener('click', e => {
       break;
   }
 });
-function keepScroll(fn) { const sc = ui.querySelector('.screen'), y = sc ? sc.scrollTop : 0; fn(); const n = ui.querySelector('.screen'); if (n) n.scrollTop = y; }
 ui.addEventListener('change', e => {
   const t = e.target; if (t.tagName !== 'SELECT') return;
-  const prog = save.prog[STAGES[state.stage].type];
+  const prog = save.prog;
   if (t.dataset.act === 'cond') prog.rules[+t.dataset.j].c = t.value;
   if (t.dataset.act === 'action') prog.rules[+t.dataset.j].a = t.value;
   if (t.dataset.act === 'fallback') prog.fallback = t.value;

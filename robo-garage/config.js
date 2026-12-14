@@ -1,6 +1,6 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Question: パーツ選びと短い作戦だけで、毎回ちがうお題をどう達成するか考えるのが楽しいか？
-// Date: 2026-12-13
+// Question: 1体のロボのパーツと「もし〜なら〜」の作戦だけで、レース・迷路・すもう・悪路・運びのお題をこなせるか？
+// Date: 2026-12-14
 // Every tuning value lives here, each with value, min, max and step. The game reads them live
 // through tune.<name> (index.html); the tweak panel, an add-on, writes them back here.
 window.CONFIG = {
@@ -13,11 +13,15 @@ window.CONFIG = {
   corner_g: { value: 260, min: 80, max: 600, step: 10 },     // grip in corners: max turn = legs grip × this ÷ speed
   shove_k: { value: 4, min: 0, max: 10, step: 0.25 },         // how strongly the bigger driving force wins a shove
   offroad_mul: { value: 0.2, min: 0.1, max: 1, step: 0.05 }, // speed off the road
-  brake_mul: { value: 0.65, min: 0.2, max: 0.9, step: 0.05 }, // speed while braking
+  slow_mul: { value: 0.55, min: 0.2, max: 0.9, step: 0.05 },  // speed for 'ゆっくり'
   dash_mul: { value: 1.45, min: 1, max: 2, step: 0.05 },      // speed while dashing
   lookahead: { value: 80, min: 30, max: 200, step: 5 },       // how far ahead on the road the robot steers (px)
-  curve_look: { value: 170, min: 60, max: 400, step: 10 },    // how far ahead 'カーブが近い' looks (px)
-  curve_angle: { value: 0.6, min: 0.2, max: 1.5, step: 0.05 },// road bend that counts as a curve (rad)
+  ttc: { value: 0.9, min: 0.3, max: 2, step: 0.1 },            // '前から急に近づいてくる': seconds until contact
+  impact_v: { value: 70, min: 20, max: 200, step: 5 },         // '衝撃を受けた': hit speed that counts (px/s)
+  knock_k: { value: 2.5, min: 0, max: 6, step: 0.25 },         // how far a bumper's hit throws the other robot
+  slope_g: { value: 70, min: 0, max: 200, step: 5 },           // how hard a side slope pulls downhill (px/s²)
+  tip_speed: { value: 150, min: 60, max: 300, step: 5 },       // faster than this × stability on a slope tips you
+  tip_time: { value: 0.35, min: 0.1, max: 1, step: 0.05 },     // how long too fast on a slope before tipping (s)
   ring_radius: { value: 260, min: 180, max: 360, step: 10 },  // sumo ring (px)
   coins_first: { value: 40, min: 0, max: 200, step: 5 },      // coins for a first clear
   coins_again: { value: 10, min: 0, max: 100, step: 5 },      // coins for clearing again
