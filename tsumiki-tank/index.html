@@ -853,8 +853,8 @@ function sceneButtons() {
     return b;
   }
   if (scene === 'howto') {
-    const y = H * 0.5 + 330;
-    const b = [{ x: cx, y: y + 104, w: 280, h: 72, label: 'タイトルへ', act: () => goScene('title') }];
+    const y = H * 0.5 + 352; // a clear gap under the plaque
+    const b = [{ x: cx, y: y + 108, w: 280, h: 80, label: 'タイトルへ', act: () => goScene('title') }];
     if (howPage > 0) b.push({ x: cx - 160, y, w: 260, h: 80, label: '‹ まえ', act: () => { howPage--; } });
     if (howPage < 2) b.push({ x: cx + 160, y, w: 260, h: 80, label: 'つぎ ›', act: () => { howPage++; }, main: true });
     return b;
