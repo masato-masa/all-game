@@ -1352,6 +1352,7 @@ function drawClear() {
     drawScrewIcon(W / 2 - 92, top + 186, 22);
     text(`ねじ +${n}`, W / 2 - 60, top + 188, 38, INK, 'left', 900);
   }
+  if (sceneT > 0.25 && state.got === 0) text(`ステージ ${run.stage + 1}`, W / 2, top + 188, 34, INK, 'center', 700); // no reward: name the stage instead of 「ねじ +0」
   if (run.lifeUp && sceneT > 0.6) text('ライフ +1', W / 2, top + 236, 30, '#8a3a22', 'center', 900);
 }
 function drawOver() {
