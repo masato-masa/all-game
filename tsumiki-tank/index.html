@@ -834,7 +834,7 @@ function sceneButtons() {
     b.push({ x: cx, y: y0, w: 400, h: 96, label: saved.best > 1 ? 'はじめから' : 'あそぶ', act: () => startGame(0), main: true });
     if (saved.best > 1) b.push({ x: cx, y: y0 + 118, w: 400, h: 88, label: `つづきから（ステージ ${saved.best}）`, act: () => startGame(saved.best - 1), small: true });
     const y2 = y0 + (saved.best > 1 ? 228 : 118);
-    b.push({ x: cx - 105, y: y2, w: 196, h: 80, label: 'かいぞう', act: () => openGarage('title') });
+    b.push({ x: cx - 105, y: y2, w: 196, h: 80, label: 'かいぞう', act: () => openGarage('title'), small: true }); // same size as its pair
     b.push({ x: cx + 105, y: y2, w: 196, h: 80, label: 'あそびかた', act: () => { howPage = 0; goScene('howto'); }, small: true });
     return b;
   }
