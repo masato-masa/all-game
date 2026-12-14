@@ -75,3 +75,27 @@ window.STAGES = [
   ['.............', '..g.......g..', '.............', '.....#e#.....', '.....###.....', '.............', '.##..---..##.', '.............', '.............', '.............', '.##..---..##.', '.............', '.....###.....', '.............', '......P......', '.............', '.............'],
   ['.............', '.f..g...g..f.', '.............', '..#.......#..', '..#.#####.#..', '..#.......#..', '.............', 'xx..-----..xx', '.............', '..#.......#..', '..#.#####.#..', '..#.......#..', '.............', '.............', '......P......', '.............', '.............'],
 ];
+
+// Garage parts: the player's own tank. Clearing stages and picking up screws (ねじ) pays for them.
+// A field left out takes the CONFIG value (player_* / mine_blast), so the first part of each slot is the plain tank.
+// look: how the part changes the drawn tank.
+window.PARTS = {
+  gun: [
+    { id: 'std',    name: 'ふつうの ほう',    price: 0,  look: 'std',    note: '5発まで・1回 はね返る' },
+    { id: 'rapid',  name: 'れんしゃ ほう',    price: 6,  look: 'twin',   shots: 8, fire_cd: 0.08, bullet_speed: 3.0, note: '8発まで・すばやく うてる' },
+    { id: 'rocket', name: 'ロケット ほう',    price: 10, look: 'rocket', shots: 3, fire_cd: 0.3, bullet_speed: 6.4, bounces: 0, note: 'はやい弾・はね返らない' },
+    { id: 'bounce', name: 'ぴょんぴょん ほう', price: 14, look: 'long',   shots: 4, bullet_speed: 3.6, bounces: 3, note: '3回 はね返る' },
+  ],
+  body: [
+    { id: 'std',   name: 'ふつうの あし',     price: 0,  look: 'std',   note: 'ふつうの はやさ' },
+    { id: 'fast',  name: 'はやい キャタピラ', price: 6,  look: 'fast',  speed: 2.7, turn: 11, note: 'はやく はしって すぐ まがる' },
+    { id: 'armor', name: 'よろい',           price: 12, look: 'armor', speed: 1.6, turn: 6, armor: 1, note: '1回だけ 弾や ばくはつに たえる（ステージごと）' },
+  ],
+  extra: [
+    { id: 'mine2',   name: 'じらい 2こ',      price: 0,  look: 'std',   note: 'ふつうの じらい' },
+    { id: 'mine4',   name: 'じらい 4こ',      price: 8,  look: 'many',  mines: 4, mine_blast: 1.4, note: '小さめを 4こまで おける' },
+    { id: 'bigmine', name: 'おおきい じらい', price: 12, look: 'big',   mine_blast: 2.4, note: 'ばくはつが ひろい' },
+  ],
+};
+// screws: what a broken enemy drops (picked up by driving over it) and what a clear pays
+window.SCREWS = { drop: 1, clear: 2, pickup_radius: 0.55, life: 9 };
