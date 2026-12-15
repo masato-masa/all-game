@@ -31,7 +31,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=5009b81"></script>
+<script src="config.js?v=089a177"></script>
 <script>
 'use strict';
 // ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
@@ -1024,10 +1024,13 @@ function drawStream(c, r, t) {
 }
 function drawWater(x, y, w, h, t, open) {
   // the generated water, drifting slowly; a soft dark edge on the banks
-  const wp = water(), sc = C * 2 / 256, ph = ((t || 0) * 6) % (256 * sc);
-  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  // the clip grows 1px into open neighbours so no hairline shows between cells; the texture period
+  // (3 cells) doesn't line up with the grid, so the mirrored tile doesn't show as a pattern of squares
+  const wp = water(), sc = C * 3 / 256, ph = ((t || 0) * 6) % (256 * sc);
+  const gl = open && open(-1, 0) ? 1 : 0, gr = open && open(1, 0) ? 1 : 0, gt = open && open(0, -1) ? 1 : 0, gb = open && open(0, 1) ? 1 : 0;
+  ctx.save(); ctx.beginPath(); ctx.rect(x - gl, y - gt, w + gl + gr, h + gt + gb); ctx.clip();
   ctx.translate(ph, ph * 0.5); ctx.scale(sc, sc); ctx.fillStyle = wp;
-  ctx.fillRect((x - ph) / sc, (y - ph * 0.5) / sc, w / sc, h / sc);
+  ctx.fillRect((x - 1 - ph) / sc, (y - 1 - ph * 0.5) / sc, (w + 2) / sc, (h + 2) / sc);
   ctx.restore();
   if (!open) return;
   ctx.fillStyle = 'rgba(20,60,90,0.22)';
