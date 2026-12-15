@@ -133,3 +133,123 @@
   tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
   date: 2026-12-15
   ships: true
+- path: assets/spr_bell_silver.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/spr_bell_gold.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/spr_bell_fire_silver.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/spr_bell_fire_gold.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/spr_niboshi.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/fx_puff.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/fx_fur_1.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/fx_fur_2.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/fx_fur_3.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/fx_leaf_1.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/fx_leaf_2.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/fx_leaf_3.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/env_meadow.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/env_fence_corner.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), fence image cut into pieces, background keyed out"
+  date: 2026-12-15
+  ships: true
+- path: assets/env_fence_post.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), fence image cut into pieces, background keyed out"
+  date: 2026-12-15
+  ships: true
+- path: assets/env_fence_rail_h.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), fence image cut into pieces, background keyed out"
+  date: 2026-12-15
+  ships: true
+- path: assets/env_fence_rail_v.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), fence image cut into pieces, background keyed out"
+  date: 2026-12-15
+  ships: true
+- path: assets/ui_title.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/ui_card.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/ui_btn_main.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/ui_btn_main_pressed.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/ui_btn_sub.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/ui_btn_sub_pressed.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true
+- path: assets/ui_btn_pause.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2026-12-15
+  ships: true

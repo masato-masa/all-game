@@ -31,26 +31,43 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=6c45d3f"></script>
+<script src="config.js?v=0dd8517"></script>
 <script>
 'use strict';
 // ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
 // pounce over streams until every rival cat tank gives up. Portrait phone: a finger that slides
 // anywhere drives, a tap fires a bell at the tapped spot.
-// Art: the cats, rocks, grass, stubble and water are ChatGPT-made images in assets/ (2026-12-15).
-// Everything else is still drawn in code until its image is made. Each drawing falls back to code
+// Art: ChatGPT-made images in assets/ (2026-12-15): cats, rocks, grass, stubble, water, bells, にぼし,
+// effects, the meadow, the fence, the title board, cards and buttons. Small flashes and sparkles are still code. Each drawing falls back to code
 // while its image hasn't loaded, so the node checks (no Image there) still draw.
 const ART = {};
 function art(name) {
   if (!(name in ART)) {
     ART[name] = null;
-    if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => { ART[name] = im; }; im.src = 'assets/' + name + '.png'; }
+    if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => { ART[name] = im; if (name.startsWith('env_meadow') || name.startsWith('env_fence')) bgCache = null; }; im.src = 'assets/' + name + '.png'; }
   }
   return ART[name];
 }
 const ART_LIST = ['player', 'sleepy', 'tabby', 'calico', 'fluffy', 'tuxedo', 'siamese', 'kitten']
   .flatMap(n => [`spr_cat_${n}_cart`, `spr_cat_${n}_head`])
-  .concat(['env_rock_1', 'env_rock_2', 'env_rock_3', 'env_grass_full', 'env_grass_half', 'env_grass_low', 'env_stubble', 'env_stream_water']);
+  .concat(['env_rock_1', 'env_rock_2', 'env_rock_3', 'env_grass_full', 'env_grass_half', 'env_grass_low', 'env_stubble', 'env_stream_water'])
+  .concat(['spr_bell_silver', 'spr_bell_gold', 'spr_bell_fire_silver', 'spr_bell_fire_gold', 'spr_niboshi', 'fx_puff',
+    'fx_fur_1', 'fx_fur_2', 'fx_fur_3', 'fx_leaf_1', 'fx_leaf_2', 'fx_leaf_3', 'env_meadow', 'env_fence_corner', 'env_fence_post', 'env_fence_rail_h', 'env_fence_rail_v',
+    'ui_title', 'ui_card', 'ui_btn_main', 'ui_btn_main_pressed', 'ui_btn_sub', 'ui_btn_sub_pressed', 'ui_btn_pause']);
+// Draw an image stretched to w×h while its corners keep their size (c = corner size in the source, d = on screen).
+function nine(im, x, y, w, h, c, d) {
+  const iw = im.width, ih = im.height; d = Math.min(d, w / 2, h / 2);
+  const sx = [0, c, iw - c, iw], sy = [0, c, ih - c, ih], dx = [x, x + d, x + w - d, x + w], dy = [y, y + d, y + h - d, y + h];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    ctx.drawImage(im, sx[i], sy[j], sx[i + 1] - sx[i], sy[j + 1] - sy[j], dx[i], dy[j], dx[i + 1] - dx[i], dy[j + 1] - dy[j]);
+}
+// The same across only (pill buttons): the round ends keep their shape, the middle stretches.
+function three(im, x, y, w, h) {
+  const iw = im.width, ih = im.height, c = ih / 2, d = Math.min(w / 2, c * h / ih);
+  ctx.drawImage(im, 0, 0, c, ih, x, y, d, h);
+  ctx.drawImage(im, c, 0, iw - 2 * c, ih, x + d, y, w - 2 * d, h);
+  ctx.drawImage(im, iw - c, 0, c, ih, x + w - d, y, d, h);
+}
 ART_LIST.forEach(art); // start loading at once
 let waterPat = null;
 function water() { // the water texture as a repeating pattern (the file is already mirrored to tile)
@@ -706,9 +723,10 @@ function chips(x, y, n, col) {
       size: 0.06 + frand() * 0.07, col, rot: frand() * TAU, vr: (frand() - 0.5) * 20 });
   }
 }
-const leaves = (x, y, n) => chips(x, y, n, frand() < 0.5 ? '#5f9a3a' : '#8cc05a');
-const fur = (x, y, n, col) => { for (let i = 0; i < n; i++) puff(x, y, 1, 0.18, i % 2 ? col : '#ffffff'); };
-const yarn = (x, y, n) => chips(x, y, n, '#e86a8a');
+function picChips(x, y, n, col, pic) { const k = state.parts.length; chips(x, y, n, col); for (let i = k; i < state.parts.length; i++) { state.parts[i].pic = `${pic}_${1 + (i % 3)}`; state.parts[i].size *= 1.6; } }
+const leaves = (x, y, n) => picChips(x, y, n, frand() < 0.5 ? '#5f9a3a' : '#8cc05a', 'fx_leaf');
+const fur = (x, y, n, col) => picChips(x, y, n, col, 'fx_fur');
+const yarn = (x, y, n) => picChips(x, y, n, '#e86a8a', 'fx_fur');
 function updateFx(dt) {
   for (const q of state.parts) {
     q.life += dt;
@@ -958,7 +976,33 @@ function drawBackdrop() {
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgCache.off, 0, 0); ctx.restore();
 }
+// The meadow picture under everything (darker outside the fence), and the fence put together from its
+// pieces: rails tiled along each side, a post at each corner and every 3 cells.
+function paintArtBackdrop(g, mim) {
+  const fw = COLS * C, fh = ROWS * C, T = Math.max(10, Math.min(16, FX - 1));
+  const cover = (x, y, w, h) => { const k = Math.max(w / mim.width, h / mim.height), iw = w / k, ih = h / k;
+    g.drawImage(mim, (mim.width - iw) / 2, (mim.height - ih) / 2, iw, ih, x, y, w, h); };
+  cover(0, 0, W, H); g.fillStyle = 'rgba(25,60,15,0.42)'; g.fillRect(0, 0, W, H);
+  cover(FX, FY, fw, fh);
+  const gr = g.createLinearGradient(0, FY, 0, FY + 22); gr.addColorStop(0, 'rgba(30,60,10,0.3)'); gr.addColorStop(1, 'rgba(30,60,10,0)');
+  g.fillStyle = gr; g.fillRect(FX, FY, fw, 22);
+  const rh = ART.env_fence_rail_h, rv = ART.env_fence_rail_v, post = ART.env_fence_post, corner = ART.env_fence_corner;
+  if (!rh || !rv || !post || !corner) return;
+  const sc = T / 64, L = FX - T / 2, R = FX + fw + T / 2, Tp = FY - T / 2, B = FY + fh + T / 2;
+  g.fillStyle = 'rgba(20,40,8,0.3)'; // a soft shadow under the rails
+  g.fillRect(L + 3, Tp + 5, R - L, T); g.fillRect(L + 3, B - T / 2 + 5, R - L, T); g.fillRect(L - T / 2 + 3, Tp + 5, T, B - Tp); g.fillRect(R - T / 2 + 3, Tp + 5, T, B - Tp);
+  const hw = rh.width * sc, hh = rh.height * sc, vw = rv.width * sc, vh = rv.height * sc;
+  for (const y of [Tp, B]) { g.save(); g.beginPath(); g.rect(L, y - hh / 2, R - L, hh); g.clip();
+    for (let x = L; x < R; x += hw - 1) g.drawImage(rh, x, y - hh / 2, hw, hh); g.restore(); }
+  for (const x of [L, R]) { g.save(); g.beginPath(); g.rect(x - vw / 2, Tp, vw, B - Tp); g.clip();
+    for (let y = Tp; y < B; y += vh - 1) g.drawImage(rv, x - vw / 2, y, vw, vh); g.restore(); }
+  const put = (im, x, y, ax, ay, fx = 1, fy = 1) => { g.save(); g.translate(x, y); g.scale(fx, fy); g.drawImage(im, -ax * sc, -ay * sc, im.width * sc, im.height * sc); g.restore(); };
+  for (let c = 3; c < COLS; c += 3) { put(post, FX + c * C, Tp, 48, 60); put(post, FX + c * C, B, 48, 60); }
+  for (let r = 3; r < ROWS; r += 3) { put(post, L, FY + r * C, 48, 60); put(post, R, FY + r * C, 48, 60); }
+  put(corner, L, Tp, 46, 56); put(corner, R, Tp, 46, 56, -1, 1); put(corner, L, B, 46, 56, 1, -1); put(corner, R, B, 46, 56, -1, -1);
+}
 function paintBackdrop(g) {
+  if (ART.env_meadow) { paintArtBackdrop(g, ART.env_meadow); return; }
   const keep = fxSeed; fxSeed = 4242;
   // outside the fence: a deeper green with soft clumps
   g.fillStyle = '#4c7a34'; g.fillRect(0, 0, W, H);
@@ -1201,6 +1245,13 @@ function drawBell(b) {
 function drawBellAt(x, y, r, type, ang = 0, shadow = false) {
   const gold = BELLS[type].bounces > 0, fire = BELLS[type].fast;
   if (shadow) { ctx.fillStyle = 'rgba(30,50,15,0.25)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 7, r * 0.9, r * 0.5, 0, 0, TAU); ctx.fill(); }
+  const im = art('spr_bell_' + type);
+  if (im) { // the ball of the bell sits on (x, y); a burning bell turns so its flame trails behind
+    const ball = fire ? 0.34 : 0.5, k = r / (im.width * ball), cx = fire ? 0.66 : 0.5, cy = fire ? 0.52 : 0.54;
+    ctx.save(); ctx.translate(x, y); if (fire) { ctx.rotate(ang); if (Math.cos(ang) < 0) ctx.scale(1, -1); }
+    ctx.drawImage(im, -im.width * cx * k, -im.height * cy * k, im.width * k, im.height * k); ctx.restore();
+    return;
+  }
   if (fire) { // a soft cartoon flame streaming out behind
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang + Math.PI);
     const fl = (f, w, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -r * w); ctx.quadraticCurveTo(r * f * 0.55, -r * w * 0.9, r * f, 0); ctx.quadraticCurveTo(r * f * 0.55, r * w * 0.9, 0, r * w); ctx.closePath(); ctx.fill(); };
@@ -1218,7 +1269,14 @@ function drawBellAt(x, y, r, type, ang = 0, shadow = false) {
 function drawParts() {
   for (const q of state.parts) {
     const t = q.life / q.max, x = SX(q.x), y = SY(q.y);
-    if (q.kind === 'puff') {
+    const pim = q.kind === 'puff' ? art('fx_puff') : q.pic ? art(q.pic) : null;
+    if (pim) { // the picture versions of the puff, the fur and the leaves
+      const sz = q.size * C * (q.kind === 'puff' ? 2.2 * (0.6 + t * 0.8) : 2.2);
+      ctx.globalAlpha = q.kind === 'puff' ? (1 - t) * 0.9 : Math.min(1, (1 - t) * 2);
+      ctx.save(); ctx.translate(x, y - (q.kind === 'puff' ? t * 10 : 0)); if (q.rot !== undefined) ctx.rotate(q.rot);
+      const k2 = sz / Math.max(pim.width, pim.height); ctx.drawImage(pim, -pim.width * k2 / 2, -pim.height * k2 / 2, pim.width * k2, pim.height * k2);
+      ctx.restore();
+    } else if (q.kind === 'puff') {
       ctx.globalAlpha = (1 - t) * 0.9; ctx.fillStyle = q.col;
       ctx.beginPath(); ctx.arc(x, y - t * 10, (q.size * C) * (0.6 + t * 0.8), 0, TAU); ctx.fill();
     } else if (q.kind === 'note') { // the bell's trail: tiny sparkles
@@ -1317,10 +1375,11 @@ function drawHUD() {
   drawTank(W - 196, y, 0, 0, PLAYER_COL, 32, { player: true, coat: 'player', look: looks(), icon: true });
   text(`×${run.lives}`, W - 172, y + 2, 28, CREAM, 'left', 900);
   if (scene === 'play') { // pause button
-    const p = PAUSE_BTN();
+    const p = PAUSE_BTN(), pim = art('ui_btn_pause');
+    if (pim) ctx.drawImage(pim, p.x - p.r * 1.12, p.y - p.r * 1.12, p.r * 2.24, p.r * 2.24); else {
     ctx.fillStyle = LEAF; ctx.beginPath(); ctx.arc(p.x, p.y + 3, p.r, 0, TAU); ctx.fill();
     ctx.fillStyle = CREAM; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
-    ctx.fillStyle = LEAF_LIGHT; rrect(p.x - 10, p.y - 11, 7, 22, 3); ctx.fill(); rrect(p.x + 3, p.y - 11, 7, 22, 3); ctx.fill();
+    ctx.fillStyle = LEAF_LIGHT; rrect(p.x - 10, p.y - 11, 7, 22, 3); ctx.fill(); rrect(p.x + 3, p.y - 11, 7, 22, 3); ctx.fill(); }
   }
 }
 function drawFish(q) {
@@ -1331,6 +1390,8 @@ function drawFish(q) {
   ctx.save(); ctx.translate(x, y - 6 + bob); ctx.rotate(Math.sin(q.spin) * 0.4); drawFishIcon(0, 0, 13); ctx.restore();
 }
 function drawFishIcon(x, y, r) { // にぼし: a small dried sardine
+  const im = art('spr_niboshi');
+  if (im) { const w = r * 2.7, h = w * im.height / im.width; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); return; }
   ctx.fillStyle = '#6f7f8c'; ctx.beginPath(); ctx.ellipse(x - r * 0.1, y, r, r * 0.42, 0, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x + r * 0.75, y); ctx.lineTo(x + r * 1.3, y - r * 0.45); ctx.lineTo(x + r * 1.3, y + r * 0.45); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#c9d3da'; ctx.beginPath(); ctx.ellipse(x - r * 0.15, y + r * 0.08, r * 0.8, r * 0.2, 0, 0, TAU); ctx.fill();
@@ -1367,6 +1428,8 @@ function drawHints() {
 }
 function dim() { ctx.fillStyle = 'rgba(20,40,10,0.45)'; ctx.fillRect(0, 0, W, H); }
 function drawPlaque(cx, cy, w, h) { // a cream card with a leafy rim
+  const im = art('ui_card');
+  if (im) { ctx.fillStyle = 'rgba(15,30,5,0.3)'; rrect(cx - w / 2 + 6, cy - h / 2 + 10, w, h, 34); ctx.fill(); nine(im, cx - w / 2, cy - h / 2, w, h, 64, 52); return; }
   ctx.fillStyle = 'rgba(15,30,5,0.35)'; rrect(cx - w / 2 + 6, cy - h / 2 + 10, w, h, 28); ctx.fill();
   ctx.fillStyle = LEAF_LIGHT; rrect(cx - w / 2, cy - h / 2, w, h, 28); ctx.fill();
   ctx.fillStyle = '#fffaf0'; rrect(cx - w / 2 + 8, cy - h / 2 + 8, w - 16, h - 16, 22); ctx.fill();
@@ -1379,7 +1442,7 @@ function drawButton(b, i = 0) {
   const down = pressedBtn && pressedBtn.scene === scene && sceneT < pressedBtn.until && Math.abs(pressedBtn.x - b.x) < 1 && Math.abs(pressedBtn.y - b.y) < 1;
   ctx.save(); ctx.translate(b.x, b.y + (down ? 4 : 0)); ctx.scale(k * (down ? 0.97 : 1), k * (down ? 0.97 : 1)); ctx.translate(-b.x, -b.y);
   ctx.globalAlpha = Math.min(1, k);
-  drawButtonFace(b);
+  drawButtonFace(b, down);
   ctx.restore();
 }
 function drawChips(list, cx, cy) {
@@ -1393,8 +1456,10 @@ function drawChips(list, cx, cy) {
     x += ws[i] + gap;
   });
 }
-function drawButtonFace(b) {
+function drawButtonFace(b, down = false) {
   const x = b.x - b.w / 2, y = b.y - b.h / 2;
+  const im = art(b.main ? (down ? 'ui_btn_main_pressed' : 'ui_btn_main') : (down ? 'ui_btn_sub_pressed' : 'ui_btn_sub'));
+  if (im) { three(im, x, y - 2, b.w, b.h + 10); text(b.label, b.x, b.y + 1, b.small ? 28 : 34, b.main ? '#fffdf2' : OLIVE, 'center', 900); return; }
   ctx.fillStyle = LEAF; rrect(x, y + 6, b.w, b.h, 22); ctx.fill();
   ctx.fillStyle = b.main ? PLAYER_COL : CREAM; rrect(x, y, b.w, b.h, 22); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; rrect(x + 8, y + 5, b.w - 16, b.h * 0.35, 14); ctx.fill();
@@ -1406,14 +1471,15 @@ function drawTitle() {
   dim();
   const k = easeBack(sceneT / 0.45), cy = titleTop() + 125;
   ctx.save(); ctx.translate(W / 2, cy); ctx.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k); ctx.translate(-W / 2, -cy);
-  drawPlaque(W / 2, cy, 600, 250);
+  const tim = art('ui_title');
+  if (tim) ctx.drawImage(tim, W / 2 - 330, cy - 128, 660, 660 * tim.height / tim.width); else drawPlaque(W / 2, cy, 600, 250);
   textStroke('すず がっせん', W / 2, cy - 52, 52, '#fffdf2', LEAF, 12);
   textStroke('ねこタンク', W / 2, cy + 34, 100, PLAYER_COL, LEAF, 16);
   drawTank(W / 2 - 232, cy + 96, -0.2, -0.6, PLAYER_COL, 70, { player: true, coat: 'player', look: looks(), t: sceneT });
   drawTank(W / 2 + 232, cy + 96, 0.25, Math.PI + 0.5, KINDS.c.color, 70, { coat: 'calico', t: sceneT, id: 3 });
   ctx.restore();
   drawButtons();
-  text('仮の絵と音で 試作中', W / 2, H - botPad - 40, 23, 'rgba(255,248,230,0.75)', 'center', 700);
+  text(art('ui_title') ? 'おとは 試作中' : '仮の絵と音で 試作中', W / 2, H - botPad - 40, 23, 'rgba(255,248,230,0.75)', 'center', 700);
 }
 function drawHowto() {
   dim();
