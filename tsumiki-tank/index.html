@@ -31,13 +31,33 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=339cf96"></script>
+<script src="config.js?v=951265c"></script>
 <script>
 'use strict';
 // ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
 // pounce over streams until every rival cat tank gives up. Portrait phone: a finger that slides
 // anywhere drives, a tap fires a bell at the tapped spot.
-// Art and sound here are temporary (drawn and synthesized in code) until generated assets come.
+// Art: the cats, rocks, grass, stubble and water are ChatGPT-made images in assets/ (2026-12-15).
+// Everything else is still drawn in code until its image is made. Each drawing falls back to code
+// while its image hasn't loaded, so the node checks (no Image there) still draw.
+const ART = {};
+function art(name) {
+  if (!(name in ART)) {
+    ART[name] = null;
+    if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => { ART[name] = im; }; im.src = 'assets/' + name + '.png'; }
+  }
+  return ART[name];
+}
+const ART_LIST = ['player', 'sleepy', 'tabby', 'calico', 'fluffy', 'tuxedo', 'siamese', 'kitten']
+  .flatMap(n => [`spr_cat_${n}_cart`, `spr_cat_${n}_head`])
+  .concat(['env_rock_1', 'env_rock_2', 'env_rock_3', 'env_grass_full', 'env_grass_half', 'env_grass_low', 'env_stubble', 'env_stream_water']);
+ART_LIST.forEach(art); // start loading at once
+let waterPat = null;
+function water() { // the water texture as a repeating pattern (the file is already mirrored to tile)
+  const im = art('env_stream_water');
+  if (im && !waterPat) waterPat = ctx.createPattern(im, 'repeat');
+  return waterPat;
+}
 
 // ---- Built to be checked ----------------------------------------------------------------
 const params = new URLSearchParams(location.search);
@@ -985,6 +1005,8 @@ function drawStream(c, r, t) {
   // the stream: flat blue water with white ripple stripes. Tanks stop at it, bells fly over, a pounce clears it
   const x = SX(c), y = SY(r);
   const open = (dc, dr) => cellAt(c + dc, r + dr) === 3;
+  const wp = water();
+  if (wp) { drawWater(x, y, C, C, t, open); return; }
   ctx.fillStyle = '#4b93c4'; ctx.fillRect(x, y, C, C);
   ctx.fillStyle = '#86c9ee'; ctx.fillRect(x + (open(-1, 0) ? 0 : 4), y + (open(0, -1) ? 0 : 4), C - (open(-1, 0) ? 0 : 4) - (open(1, 0) ? 0 : 4), C - (open(0, -1) ? 0 : 4) - (open(0, 1) ? 0 : 4));
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, C, C); ctx.clip();
@@ -1000,8 +1022,29 @@ function drawStream(c, r, t) {
     }
   }
 }
+function drawWater(x, y, w, h, t, open) {
+  // the generated water, drifting slowly; a soft dark edge on the banks
+  const wp = water(), sc = C * 2 / 256, ph = ((t || 0) * 6) % (256 * sc);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.translate(ph, ph * 0.5); ctx.scale(sc, sc); ctx.fillStyle = wp;
+  ctx.fillRect((x - ph) / sc, (y - ph * 0.5) / sc, w / sc, h / sc);
+  ctx.restore();
+  if (!open) return;
+  ctx.fillStyle = 'rgba(20,60,90,0.22)';
+  if (!open(-1, 0)) ctx.fillRect(x, y, 4, h);
+  if (!open(1, 0)) ctx.fillRect(x + w - 4, y, 4, h);
+  if (!open(0, -1)) ctx.fillRect(x, y, w, 4);
+  if (!open(0, 1)) ctx.fillRect(x, y + h - 4, w, 4);
+}
 function drawRock(c, r) {
   const x = SX(c) + C / 2, y = SY(r) + C / 2, h = cellHash(c, r), hgt = 0.3 * C;
+  const im = art('env_rock_' + (1 + h % 3));
+  if (im) { // the generated rock, a little bigger than its cell so it reads as solid
+    const s = 1.1 * C / Math.max(im.width, im.height), w = im.width * s, hh = im.height * s;
+    ctx.fillStyle = 'rgba(30,50,15,0.28)'; ctx.beginPath(); ctx.ellipse(x + 4, y + 8, w * 0.46, hh * 0.4, 0, 0, TAU); ctx.fill();
+    ctx.drawImage(im, x - w / 2, y + C * 0.48 - hh, w, hh);
+    return;
+  }
   const pts = [];
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, rr = C * (0.44 + ((h >> i) % 5) * 0.012); pts.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.92]); }
   const path = (dy) => { ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(x + px, y + py + dy) : ctx.moveTo(x + px, y + py + dy)); ctx.closePath(); };
@@ -1017,6 +1060,13 @@ function drawGrass(c, r) {
   // a tall clump of grass: stops tanks and bells; each bell trims it, the last one cuts it down
   const x = SX(c) + C / 2, y = SY(r) + C / 2, h = cellHash(c, r);
   const hp = state.grassHp ? state.grassHp[r][c] : tune.grass_hp, k = clamp(hp / tune.grass_hp, 0.34, 1);
+  const im = art(k > 0.8 ? 'env_grass_full' : k > 0.5 ? 'env_grass_half' : 'env_grass_low');
+  if (im) { // the generated clump, standing on the bottom of its cell; taller ones lean into the row above
+    const s = 1.08 * C / im.width, w = im.width * s, hh = im.height * s;
+    ctx.fillStyle = 'rgba(30,50,15,0.28)'; ctx.beginPath(); ctx.ellipse(x + 4, y + 10, C * 0.5, C * 0.34, 0, 0, TAU); ctx.fill();
+    ctx.drawImage(im, x - w / 2, y + C * 0.52 - hh, w, hh);
+    return;
+  }
   ctx.fillStyle = 'rgba(30,50,15,0.3)'; ctx.beginPath(); ctx.ellipse(x + 5, y + 8, C * 0.5, C * 0.36, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = '#3f7a2a'; ctx.beginPath(); ctx.ellipse(x, y + 2, C * 0.5, C * 0.42, 0, 0, TAU); ctx.fill();
   const blades = Math.round(11 * k), tall = C * (0.35 + 0.35 * k);
@@ -1051,6 +1101,9 @@ function drawTank(px, py, a, ta, col, size, o = {}) {
   // shadow: stays on the ground and shrinks while the tank is in the air
   ctx.fillStyle = `rgba(30,50,15,${0.28 - lift * 0.12})`; ctx.beginPath(); ctx.ellipse(px + 4 * k, py + 6 * k + lift * 10 * k, 0.48 * size * (1 - lift * 0.25), 0.42 * size * (1 - lift * 0.25), 0, 0, TAU); ctx.fill();
   const hy = -lift * 26 * k;
+  const coatName = o.coat || (o.player ? 'player' : 'sleepy');
+  const cartIm = art(`spr_cat_${coatName}_cart`), headIm = art(`spr_cat_${coatName}_head`);
+  if (cartIm && headIm) { drawCatSprite(cartIm, headIm, px + jx, py + jy - 2 * k + hy, a + ja, ta, S, k, o); return; }
   ctx.save(); ctx.translate(px + jx, py + jy - 2 * k + hy); ctx.rotate(a + ja);
   const lk = o.look || {};
   const L = 0.86 * S, tw = (lk.body === 'fast' ? 0.24 : 0.2) * S, ty = (lk.body === 'fast' ? 0.29 : 0.27) * S;
@@ -1116,6 +1169,26 @@ function drawTank(px, py, a, ta, col, size, o = {}) {
   }
   ctx.fillStyle = '#f08aa0'; ctx.beginPath(); ctx.arc(hr * 0.78, 0, Math.max(1.4, 2.4 * k), 0, TAU); ctx.fill();
   if (o.hurt) { ctx.globalAlpha = o.hurt; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, hr * 1.05, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+  ctx.restore();
+}
+// The generated cat: the cart turns with the way it drives, the head (with its bell launcher) turns to aim.
+// Both images face up, so they turn a quarter more than the angle.
+function drawCatSprite(cartIm, headIm, x, y, a, ta, S, k, o) {
+  const lk = o.look || {};
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
+  const cl = 1.0 * S, cw = cartIm.width * cl / cartIm.height;
+  ctx.drawImage(cartIm, -cw / 2, -cl / 2, cw, cl);
+  if (lk.body === 'armor' && (o.plates === undefined || o.plates > 0)) { // knitted armour over the wheels
+    ctx.fillStyle = 'rgba(232,106,138,0.85)';
+    for (const sg of [-1, 1]) { rrect(sg * cw * 0.42 - cw * 0.09, -cl * 0.38, cw * 0.18, cl * 0.66, 6 * k); ctx.fill(); }
+  }
+  ctx.restore();
+  // the head sits toward the front of the cart and turns on its own
+  const fx = Math.cos(a) * 0.16 * S, fy = Math.sin(a) * 0.16 * S, rec = (o.recoil || 0) * 5 * k;
+  ctx.save(); ctx.translate(x + fx - Math.cos(ta) * rec, y + fy - 4 * k - Math.sin(ta) * rec); ctx.rotate(ta + Math.PI / 2);
+  const hw = 0.56 * S, hh = headIm.height * hw / headIm.width, pyv = 0.58 * hh;
+  ctx.drawImage(headIm, -hw / 2, -pyv, hw, hh);
+  if (o.hurt) { ctx.globalAlpha = o.hurt * 0.8; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, hw * 0.48, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
   ctx.restore();
 }
 function drawBell(b) {
@@ -1191,6 +1264,8 @@ function drawWorld() {
     ctx.closePath(); ctx.fill(); ctx.restore();
   }
   for (const cu of s.cut || []) { // stubble where grass was cut
+    const st = art('env_stubble');
+    if (st) { ctx.globalAlpha = 0.85; ctx.drawImage(st, SX(cu.c) + 2, SY(cu.r) + 2, C - 4, C - 4); ctx.globalAlpha = 1; continue; }
     ctx.strokeStyle = 'rgba(80,130,40,0.6)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
     for (let i = 0; i < 7; i++) { const bx = SX(cu.c) + 8 + i * (C - 16) / 6, by = SY(cu.r) + C * 0.6; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 1, by - 6); ctx.stroke(); }
   }
@@ -1394,6 +1469,7 @@ function drawBlockAt(x, y, type) { // a block drawn at a screen spot, for the ho
   drawBlock(c, r, type);
 }
 function drawStreamAt(x, y) { // one stream tile off the board
+  if (water()) { ctx.save(); rrect(x, y, C, C, 6); ctx.clip(); drawWater(x, y, C, C, sceneT); ctx.restore(); return; }
   ctx.fillStyle = '#4b93c4'; rrect(x, y, C, C, 6); ctx.fill();
   ctx.fillStyle = '#86c9ee'; rrect(x + 4, y + 4, C - 8, C - 8, 4); ctx.fill();
   ctx.save(); rrect(x + 4, y + 4, C - 8, C - 8, 4); ctx.clip();
