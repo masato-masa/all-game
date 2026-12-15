@@ -31,7 +31,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=90b0841"></script>
+<script src="config.js?v=339cf96"></script>
 <script>
 'use strict';
 // ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
@@ -51,7 +51,6 @@ const CONTROLS = [ // shown on the how-to page
   ['がめんの どこでも', 'おして ずらす', 'その むきへ はしる'],
   ['がめんの どこでも', 'ポンと タップ', 'その ばしょへ うつ'],
 ];
-const KEYS_LINE = 'パソコン: 矢印/WASD はしる ・ クリック うつ ・ スペース ちかくの てきへ うつ ・ P 一時停止 ・ M 消音';
 const STICK_SHOW = 0.5; // how strongly the drive ring shows on the board while a finger slides
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap';
@@ -265,6 +264,9 @@ function loadSave() {
   d = d || {};
   d.best = d.best || 0; d.fish = d.fish || 0;
   d.owned = d.owned || {}; d.equip = d.equip || {};
+  const renamed = { big: 'fast', bounce: 'fire' }; // gun parts renamed when bells got one look each
+  if (d.owned.gun) d.owned.gun = d.owned.gun.map(id => renamed[id] || id);
+  if (renamed[d.equip.gun]) d.equip.gun = renamed[d.equip.gun];
   for (const slot of Object.keys(PARTS)) {
     d.owned[slot] = d.owned[slot] || [PARTS[slot][0].id];
     if (!d.equip[slot] || !d.owned[slot].includes(d.equip[slot])) d.equip[slot] = PARTS[slot][0].id;
@@ -283,8 +285,8 @@ function pstat() {
   const g = part('gun'), b = part('body');
   return {
     shots: g.shots ?? tune.player_shots, fire_cd: g.fire_cd ?? tune.player_fire_cd,
-    bullet_speed: g.bullet_speed ?? tune.player_bullet_speed, bounces: g.bounces ?? tune.player_bounces,
-    speed: b.speed ?? tune.player_speed, turn: b.turn ?? tune.player_turn, armor: b.armor ?? 0, big: !!g.big,
+    bell: g.bell || 'gold',
+    speed: b.speed ?? tune.player_speed, turn: b.turn ?? tune.player_turn, armor: b.armor ?? 0,
   };
 }
 const looks = (over = {}) => ({ gun: (over.gun || part('gun')).look, body: (over.body || part('body')).look });
@@ -305,7 +307,7 @@ function makeTank(team, kindKey, x, y, idx) {
     rad: k && k.rad ? k.rad : tune.tank_radius, hp: k ? k.hp || 1 : 1, hurtT: 0, jump: null, jumpCd: 0,
     moving: 0, rat: 0, treadPh: 0, treadAcc: 0, recoil: 0, sx: x, sy: y,
     ai: { t: rng() * 3, path: null, repath: 0, aimT: Math.PI / 2, sweep: 0, scan: 0, check: 0, stuckT: 0.8, lx: x, ly: y, dodgeRoll: 0, rollT: 0,
-      awake: !(k && k.mode === 'sleep'), seenT: 0, dir: 1, axis: null, hopT: k && k.hopWait ? k.hopWait * (0.6 + 0.5 * rng()) : 0, burst: 0, dashT: 0, ringT: k && k.ring ? k.ringCd * 0.6 : 0 } };
+      awake: !(k && k.mode === 'sleep'), seenT: 0, dir: 1, axis: null, hopT: k && k.hopWait ? k.hopWait * (0.6 + 0.5 * rng()) : 0, burst: 0, dashT: 0 } };
 }
 function loadStage(i) {
   const rows = STAGES[i], grid = [], tanks = [];
@@ -395,30 +397,27 @@ function separateTanks() {
 // ---- Bells and the pounce ---------------------------------------------------------------
 const shotsOut = id => state.bullets.reduce((n, b) => n + (b.owner === id ? 1 : 0), 0);
 function muzzle(t, ang) { const d = t.rad + 0.2; return { x: t.x + Math.cos(ang) * d, y: t.y + Math.sin(ang) * d }; }
-function spawnBell(t, ang, bs, bn, big) {
+const bellSpeed = type => BELLS[type].fast ? tune.bell_fast_speed : tune.bell_speed;
+function spawnBell(t, ang, type) {
+  const bs = bellSpeed(type), bn = BELLS[type].bounces;
   const m = muzzle(t, ang), mid = { x: (t.x + m.x) / 2, y: (t.y + m.y) / 2 };
   if (bulletSolidAt(m.x, m.y) || bulletSolidAt(mid.x, mid.y)) { sfx('pop'); leaves(m.x, m.y, 3); return; } // muzzle in a rock or grass
   state.bullets.push({ x: m.x, y: m.y, vx: Math.cos(ang) * bs, vy: Math.sin(ang) * bs, left: bn, owner: t.id,
-    team: t.team, age: 0, rocket: bs > 4.5, big, r: big ? tune.bullet_radius * 1.6 : tune.bullet_radius, dead: false, smokeT: 0 });
+    team: t.team, age: 0, bell: type, rocket: BELLS[type].fast, r: tune.bullet_radius, dead: false, smokeT: 0 });
 }
 function tryFire(t) {
   const isP = t.team === 'p', k = t.k;
   if (t.cd > 0 || t.jump) return false;
   const ps = isP ? pstat() : null, fan = isP ? 1 : k.fan || 1;
   if (shotsOut(t.id) + fan > (isP ? ps.shots : k.shots)) return false;
-  const bs = isP ? ps.bullet_speed : k.bullet, bn = isP ? ps.bounces : k.bounces;
+  const type = isP ? ps.bell : k.bell;
   t.cd = isP ? ps.fire_cd : k.cd * (0.7 + 0.6 * rng()) / tune.ai_scale;
   t.recoil = 1;
   const m = muzzle(t, t.ta); puff(m.x, m.y, 3, 0.10, '#ffffff');
   events.push({ kind: 'fire', team: t.team });
-  for (let i = 0; i < fan; i++) spawnBell(t, t.ta + (i - (fan - 1) / 2) * 0.3, bs, bn, isP && ps.big);
-  sfx(bs > 4.5 ? 'rocket' : 'shot');
+  for (let i = 0; i < fan; i++) spawnBell(t, t.ta + (i - (fan - 1) / 2) * 0.3, type);
+  sfx(BELLS[type].fast ? 'rocket' : 'shot');
   return true;
-}
-function ringShot(t) { // おやぶん: bells all the way round
-  const n = t.k.ring;
-  for (let i = 0; i < n; i++) spawnBell(t, t.ta + i / n * TAU, t.k.bullet * 0.85, 0, false);
-  t.recoil = 1; sfx('rocket'); events.push({ kind: 'ring' });
 }
 const jumpHeight = t => t.jump ? Math.sin(Math.PI * Math.min(1, t.jump.t / t.jump.T)) : 0;
 // ---- Feedback: one call per event, sized by tier, so every hit stays in proportion (game-feel)
@@ -449,12 +448,12 @@ function destroyTank(t) {
   puff(t.x, t.y, 12, 0.32, '#ffffff'); fur(t.x, t.y, 12, t.col); leaves(t.x, t.y, 5);
   state.parts.push({ kind: 'flash', x: t.x, y: t.y, life: 0, max: 0.22, size: t.rad * 1.1 }); // no bigger than the cat itself
   state.parts.push({ kind: 'run', x: t.x, y: t.y, life: 0, max: 0.9, col: t.col, dir: frand() < 0.5 ? -1 : 1, size: t.rad }); // the cat hops out and runs off
-  feedback(t.team === 'p' ? 'large' : t.kindKey === 'B' ? 'large' : 'medium');
+  feedback(t.team === 'p' ? 'large' : 'medium');
   sfx('boom');
-  events.push({ kind: 'destroy', team: t.team, boss: t.kindKey === 'B' });
+  events.push({ kind: 'destroy', team: t.team });
   if (t.team === 'e') {
     run.dead.add(t.idx); run.kills++; state.score = run.kills;
-    const n = FISH.drop * (t.kindKey === 'B' ? 3 : 1);
+    const n = FISH.drop;
     for (let i = 0; i < n; i++) state.fish.push({ x: t.x + (frand() - 0.5) * 0.3, y: t.y + (frand() - 0.5) * 0.3, t: 0, spin: frand() * TAU, vx: (frand() - 0.5) * 2.4, vy: (frand() - 0.5) * 2.4 });
   }
   else state.deadT = 0;
@@ -477,12 +476,12 @@ function updateBullets(dt) {
     for (let i = 0; i < n && !b.dead; i++) {
       const nx = b.x + b.vx * sd, cx = Math.floor(nx + Math.sign(b.vx) * br), cy0 = Math.floor(b.y);
       if (bulletSolidAt(nx + Math.sign(b.vx) * br, b.y)) {
-        if (cellAt(cx, cy0) === 2) { hitGrass(cx, cy0, b.big ? 9 : 1, b.x, b.y); b.dead = true; break; }
+        if (cellAt(cx, cy0) === 2) { hitGrass(cx, cy0, 1, b.x, b.y); b.dead = true; break; }
         if (b.left > 0) { b.left--; b.vx = -b.vx; bounceFx(b); } else { breakBullet(b); break; }
       } else b.x = nx;
       const ny = b.y + b.vy * sd, cx1 = Math.floor(b.x), cy = Math.floor(ny + Math.sign(b.vy) * br);
       if (bulletSolidAt(b.x, ny + Math.sign(b.vy) * br)) {
-        if (cellAt(cx1, cy) === 2) { hitGrass(cx1, cy, b.big ? 9 : 1, b.x, b.y); b.dead = true; break; }
+        if (cellAt(cx1, cy) === 2) { hitGrass(cx1, cy, 1, b.x, b.y); b.dead = true; break; }
         if (b.left > 0) { b.left--; b.vy = -b.vy; bounceFx(b); } else { breakBullet(b); break; }
       } else b.y = ny;
       for (const t of state.tanks) {
@@ -496,8 +495,8 @@ function updateBullets(dt) {
     b.smokeT -= dt;
     if (!b.dead && b.smokeT <= 0) {
       b.smokeT = b.rocket ? 0.03 : 0.07;
-      state.parts.push({ kind: 'note', x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02, vx: 0, vy: 0, life: 0, max: b.rocket ? 0.4 : 0.3,
-        size: b.rocket ? 0.07 : 0.05, col: b.team === 'p' ? '#fff3b0' : '#ffffff' });
+      state.parts.push({ kind: 'note', x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02, vx: 0, vy: 0, life: 0, max: b.rocket ? 0.35 : 0.3,
+        size: b.rocket ? 0.07 : 0.05, col: b.rocket ? (frand() < 0.5 ? '#ff9a3c' : '#ffd25a') : BELLS[b.bell].bounces ? '#fff3b0' : '#ffffff' }); // a burning bell trails sparks
     }
   }
   const bs = state.bullets;
@@ -535,12 +534,12 @@ function pathHits(t, ang, bounces) {
 const angTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 function bankAim(e) {
   const p = state.player, direct = angTo(e, p);
-  if (pathHits(e, direct, e.k.bounces) === 'player') return direct;
+  if (pathHits(e, direct, BELLS[e.k.bell].bounces) === 'player') return direct;
   const N = 72;
   let best = null, bestD = 9;
   for (let i = 0; i < N; i++) {
     const a = i / N * TAU;
-    if (pathHits(e, a, e.k.bounces) === 'player') { const d = Math.abs(angDiff(a, e.ta)); if (d < bestD) { bestD = d; best = a; } }
+    if (pathHits(e, a, BELLS[e.k.bell].bounces) === 'player') { const d = Math.abs(angDiff(a, e.ta)); if (d < bestD) { bestD = d; best = a; } }
   }
   return best;
 }
@@ -665,11 +664,10 @@ function updateEnemy(e, dt) {
   }
   e.ta += clamp(angDiff(ai.aimT, e.ta), -k.turret * dt, k.turret * dt);
   e.cd -= dt; ai.check -= dt;
-  if (k.ring && p.alive && state.t > 1.5) { ai.ringT -= dt; if (ai.ringT <= 0) { ai.ringT = k.ringCd; ringShot(e); } }
   const canFire = k.mode !== 'dash' || ai.burst > 0;
   if (canFire && p.alive && state.t > 1.2 && e.cd <= 0 && ai.check <= 0) {
     ai.check = 0.08;
-    if (pathHits(e, e.ta, k.bounces) === 'player' && tryFire(e) && k.mode === 'dash') { ai.burst--; if (ai.burst <= 0) e.cd = 0.6; }
+    if (pathHits(e, e.ta, BELLS[k.bell].bounces) === 'player' && tryFire(e) && k.mode === 'dash') { ai.burst--; if (ai.burst <= 0) e.cd = 0.6; }
   }
 }
 
@@ -730,11 +728,11 @@ function onPlayerLost() {
   else { goScene('over'); sfx('lose'); }
 }
 const areaOf = i => AREAS.reduce((a, ar, n) => i >= ar.from ? n : a, 0);
-const isBossStage = i => STAGES[i].join('').includes('B');
+const isAreaEnd = i => i + 1 < STAGES.length && areaOf(i + 1) !== areaOf(i); // the last stage of an area, but not the last stage
 function onClear() {
   const left = state.fish.length; state.fish = []; // the last ones come to you
   state.bonus = FISH.clear; gainFish(FISH.clear + left);
-  run.lifeUp = isBossStage(run.stage) && run.stage + 1 < STAGES.length; // beating an area's boss gives a life
+  run.lifeUp = isAreaEnd(run.stage); // clearing an area gives a life
   if (run.lifeUp) run.lives++;
   if (run.stage + 1 >= STAGES.length) { goScene('results'); saved.cleared = true; save(saved); }
   else goScene('clear');
@@ -1042,7 +1040,6 @@ const COATS = {
   tuxedo:  { base: '#2f2b2a', mark: '#ffffff' },
   siamese: { base: '#efe3cc', point: '#5a4436' },
   kitten:  { base: '#e2b98a', mark: '#ffffff', stripe: '#c7925a' },
-  boss:    { base: '#c9692b', stripe: '#9a4a1a', scarf: '#d94a3a' },
 };
 function drawTank(px, py, a, ta, col, size, o = {}) {
   const cs = COATS[o.coat || (o.player ? 'player' : 'sleepy')] || COATS.sleepy;
@@ -1086,7 +1083,6 @@ function drawTank(px, py, a, ta, col, size, o = {}) {
     ctx.strokeStyle = '#ffd0dc'; ctx.lineWidth = 1.6 * k;
     for (const sg of [-1, 1]) for (let i = 0; i < 6; i++) { const xx = -L / 2 + 8 * k + i * (L - 16 * k) / 5; ctx.beginPath(); ctx.moveTo(xx - 3 * k, sg * ty - 3 * k); ctx.lineTo(xx, sg * ty + 3 * k); ctx.lineTo(xx + 3 * k, sg * ty - 3 * k); ctx.stroke(); }
   }
-  if (o.coat === 'boss') { ctx.fillStyle = cs.scarf; rrect(0.02 * S, -bh / 2, 0.08 * S, bh, 3 * k); ctx.fill(); }
   ctx.restore();
   // the launcher and the cat's head on top
   ctx.save(); ctx.translate(px + jx, py + jy - 6 * k + hy); ctx.rotate(ta);
@@ -1123,14 +1119,24 @@ function drawTank(px, py, a, ta, col, size, o = {}) {
   ctx.restore();
 }
 function drawBell(b) {
-  const x = SX(b.x), y = SY(b.y), r = b.r * C * 1.25;
-  const mine = b.team === 'p';
-  ctx.fillStyle = 'rgba(30,50,15,0.25)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 7, r * 0.9, r * 0.5, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = mine ? '#b8871e' : '#7d8590'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-  ctx.fillStyle = mine ? '#f3c63a' : '#d8dde3'; ctx.beginPath(); ctx.arc(x - 0.8, y - 0.8, r * 0.86, 0, TAU); ctx.fill();
-  ctx.strokeStyle = mine ? '#8a6012' : '#5d646c'; ctx.lineWidth = Math.max(1.5, r * 0.18);
+  drawBellAt(SX(b.x), SY(b.y), b.r * C * 1.25, b.bell, Math.atan2(b.vy, b.vx), true);
+}
+// One look per behaviour: gold bounces, silver doesn't; a flame behind it means fast.
+function drawBellAt(x, y, r, type, ang = 0, shadow = false) {
+  const gold = BELLS[type].bounces > 0, fire = BELLS[type].fast;
+  if (shadow) { ctx.fillStyle = 'rgba(30,50,15,0.25)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 7, r * 0.9, r * 0.5, 0, 0, TAU); ctx.fill(); }
+  if (fire) { // a soft cartoon flame streaming out behind
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang + Math.PI);
+    const fl = (f, w, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -r * w); ctx.quadraticCurveTo(r * f * 0.55, -r * w * 0.9, r * f, 0); ctx.quadraticCurveTo(r * f * 0.55, r * w * 0.9, 0, r * w); ctx.closePath(); ctx.fill(); };
+    fl(2.5, 1.05, '#e8552b'); fl(1.9, 0.82, '#ff9a3c'); fl(1.3, 0.6, '#ffe07a');
+    ctx.restore();
+  }
+  const dark = gold ? '#b8871e' : '#7d8590', face = gold ? '#f3c63a' : '#d8dde3', line = gold ? '#8a6012' : '#5d646c';
+  ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  ctx.fillStyle = face; ctx.beginPath(); ctx.arc(x - 0.8, y - 0.8, r * 0.86, 0, TAU); ctx.fill();
+  ctx.strokeStyle = line; ctx.lineWidth = Math.max(1.5, r * 0.18);
   ctx.beginPath(); ctx.moveTo(x - r * 0.55, y + r * 0.1); ctx.lineTo(x + r * 0.55, y + r * 0.1); ctx.stroke();
-  ctx.fillStyle = mine ? '#8a6012' : '#5d646c'; ctx.beginPath(); ctx.arc(x, y + r * 0.45, r * 0.16, 0, TAU); ctx.fill();
+  ctx.fillStyle = line; ctx.beginPath(); ctx.arc(x, y + r * 0.45, r * 0.16, 0, TAU); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.22, 0, TAU); ctx.fill();
 }
 function drawParts() {
@@ -1347,24 +1353,29 @@ function drawHowto() {
     });
     drawFishIcon(W / 2 - 250, top + 528, 14);
     text('まいった ねこの にぼしを ひろって かいぞう', W / 2 - 226, top + 530, 24, INK, 'left', 900);
-    text('パソコン: 矢印キー・クリック', W / 2, top + 604, 23, OLIVE, 'center', 700);
   } else if (howPage === 1) {
     textStroke('のはらの きまり（2/3）', W / 2, top, 40, '#fffdf2', INK, 8);
     const rows = [
       [1, '岩', 'とおれない。すずは はね返る'],
       [2, '草むら', 'とおれない。すず 3回で かれる'],
       [3, '小川', 'すずは こえる。タンクは わたれない'],
-      [0, 'すず', '4つまで。すず どうしは けしあう'],
     ];
     rows.forEach(([type, name, note], i) => {
-      const y = top + 110 + i * 120;
+      const y = top + 100 + i * 110;
       ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 290, y - 48, 580, 100, 18); ctx.fill();
-      if (type) drawBlockAt(W / 2 - 270, y - 24, type);
-      else drawTank(W / 2 - 244, y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 52, { player: true, coat: 'player', look: looks() });
+      drawBlockAt(W / 2 - 270, y - 24, type);
       text(name, W / 2 - 190, y - 18, 26, INK, 'left', 900);
       text(note, W / 2 - 190, y + 18, 23, OLIVE, 'left', 800);
     });
-    text('じぶんの すずでも あたるので ちゅうい', W / 2, top + 590, 23, '#a0452a', 'center', 800);
+    // the four bells: the look tells what it does, whoever fires it
+    ['silver', 'gold', 'fire_silver', 'fire_gold'].forEach((type, i) => {
+      const y = top + 418 + i * 50, bl = BELLS[type];
+      ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 290, y - 22, 580, 44, 14); ctx.fill();
+      drawBellAt(W / 2 - 240, y, 13, type, Math.PI);
+      text(bl.name.replace(' すず', '').replace('の', ''), W / 2 - 190, y + 1, 23, INK, 'left', 900);
+      text(bl.note, W / 2 + 270, y + 1, 23, OLIVE, 'right', 800);
+    });
+    text('すずは だれの でも あたる。じぶんのにも ちゅうい', W / 2, top + 622, 22, '#a0452a', 'center', 800);
   } else {
     textStroke('あいての ねこ（3/3）', W / 2, top, 40, '#fffdf2', INK, 8);
     Object.values(KINDS).forEach((k, i) => {
@@ -1399,7 +1410,7 @@ function drawGarage() {
   drawPlaque(W / 2, topPad + 205, 420, 200);
   drawTank(W / 2, topPad + 211, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.7, PLAYER_COL, 150, { player: true, coat: 'player', look: looks(), rat: 0.6, t: sceneT, treadPh: sceneT * 30 });
   const ps = pstat();
-  drawChips([`すず ${ps.shots}こ`, `はね返り ${ps.bounces}回`, `はやさ ${ps.speed.toFixed(1)}`].concat(ps.armor ? ['よろい'] : []), W / 2, topPad + 340);
+  drawChips([`すず ${ps.shots}こ`, BELLS[ps.bell].fast ? 'すず はやい' : 'すず ふつう', BELLS[ps.bell].bounces ? 'はね返る' : 'はね返らない', `はやさ ${ps.speed.toFixed(1)}`].concat(ps.armor ? ['よろい'] : []), W / 2, topPad + 340);
   // the slot's parts
   for (const c of garageCards()) {
     const { q, slot } = c, own = saved.owned[slot].includes(q.id), on = saved.equip[slot] === q.id;
@@ -1412,6 +1423,7 @@ function drawGarage() {
     if (on) { ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 5; rrect(x + 2, y + 2, c.w - 4, c.h - 4, 18); ctx.stroke(); }
     ctx.globalAlpha = own ? 1 : 0.55;
     drawTank(x + 66, c.y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 76, { player: true, coat: 'player', look: looks({ [slot]: q }) });
+    if (q.bell) drawBellAt(x + 100, c.y - 26, 11, q.bell, Math.PI * 0.25); // the bell this part fires
     ctx.globalAlpha = 1;
     text(q.name, x + 124, c.y - 20, 30, INK, 'left', 900);
     text(q.note, x + 124, c.y + 22, 23, OLIVE, 'left', 700);
@@ -1434,9 +1446,9 @@ function drawIntro() {
   text(area.name, W / 2, cy - 150, 26, LEAF_LIGHT, 'center', 900);
   textStroke(`ステージ ${run.stage + 1}`, W / 2, cy - 100, 60, '#fffdf2', INK, 12);
   const left = enemies().filter(t => t.alive);
-  text(isBossStage(run.stage) ? 'おやぶんが いる！' : `ねこタンク ${left.length}だい`, W / 2, cy - 30, 30, INK);
+  text(`ねこタンク ${left.length}だい`, W / 2, cy - 30, 30, INK);
   const gap = Math.min(70, 400 / Math.max(1, left.length));
-  left.forEach((t, i) => drawTank(W / 2 + (i - (left.length - 1) / 2) * gap, cy + 40, Math.PI / 2, Math.PI / 2, t.col, 56 * (t.rad / tune.tank_radius) * (t.kindKey === 'B' ? 0.8 : 1), { coat: t.k.coat, sleep: t.k.mode === 'sleep', icon: true }));
+  left.forEach((t, i) => drawTank(W / 2 + (i - (left.length - 1) / 2) * gap, cy + 40, Math.PI / 2, Math.PI / 2, t.col, 56 * (t.rad / tune.tank_radius) , { coat: t.k.coat, sleep: t.k.mode === 'sleep', icon: true }));
   text(`ライフ ×${run.lives}`, W / 2, cy + 116, 26, OLIVE);
   ctx.globalAlpha = 0.6 + 0.4 * Math.sin(sceneT * 5);
   text('タップで スタート', W / 2, cy + 162, 28, '#b0561e', 'center', 900);
@@ -1461,7 +1473,7 @@ function drawClear() {
     text(`にぼし +${n}`, W / 2 - 62, top + 188, 38, INK, 'left', 900);
   }
   if (sceneT > 0.25 && state.got === 0) text(`ステージ ${run.stage + 1}`, W / 2, top + 188, 34, INK, 'center', 700);
-  if (run.lifeUp && sceneT > 0.6) text('おやぶんに かった！ ライフ +1', W / 2, top + 236, 28, '#a0452a', 'center', 900);
+  if (run.lifeUp && sceneT > 0.6) text(`${AREAS[areaOf(run.stage)].name} クリア！ ライフ +1`, W / 2, top + 236, 28, '#a0452a', 'center', 900);
 }
 function drawOver() {
   const cy = H * 0.45;
