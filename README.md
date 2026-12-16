@@ -63,7 +63,7 @@ git add -A && git commit -m "棚: nyandoku を最新に" && git push   # push �
 
 `.github/workflows/sync-games.yml` が 5 分ごとに `scripts/auto-sync.sh` を動かす。`scripts/games.txt` の各ゲームについて、リポジトリの今の先頭（main など既定のブランチ。数式パズルだけ gh-pages）と、棚に写したときのコミット（`<フォルダ>/.shelf-source`）を比べ、進んだものだけ `sync-games.sh` で作り直して、1 回につき 1 コミットで main に push する。何も進んでいなければ何も書かない。反映はたいてい 5〜15 分（GitHub が混むと定期実行が遅れる）。
 
-- **すぐ反映したいとき（Claude のセッション向け）**: ゲームのリポジトリに push したあと、この棚の `scripts/sync-now.txt` に 1 行（日付とリポジトリ名）足して main に push する。それで自動更新がすぐ走る。Actions の画面の「棚の自動更新」→「Run workflow」からも動かせる（フォルダ名を書くと、進んでいなくても作り直す）。
+- **すぐ反映したいとき（Claude のセッション向け）**: ゲームのリポジトリに push したあと、この棚の `scripts/sync-now.txt` に 1 行（日付とリポジトリ名）足して main に push する。それで自動更新がすぐ走る。`gh api -X POST repos/masato-masa/all-game/actions/workflows/sync-games.yml/dispatches -f ref=main` でも動く（`-f 'inputs[games]=nyandoku'` のようにフォルダ名を付けると、進んでいなくても作り直す）。Actions の画面の「棚の自動更新」→「Run workflow」からも同じ。
 - **非公開のリポジトリ**（`proto` の ねこタンク・ロボアリーナなど）は、リポジトリの Secrets（Settings → Secrets and variables → Actions）の `GAMES_READ_TOKEN` で読む。中身は masato-masa の全リポジトリを「Contents: Read-only」で読めるだけの fine-grained token。鍵が無いあいだは非公開のものだけ飛ばして、ログに「鍵が未登録」と出す。鍵が切れたら警告が出る。
 - 作り直しに失敗したゲームは、棚の版を前のまま残し、`scripts/sync-failed.txt` に残す。同じコミットのままなら作り直さず、次のコミットが来たらまた試す。ほかのゲームは止めない。
 - 新しいゲームは `scripts/games.txt` に 1 行足すだけでよい（鍵の設定は要らない）。

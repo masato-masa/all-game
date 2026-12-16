@@ -41,7 +41,7 @@ jobs:
       games: ${{ steps.check.outputs.games }}
     steps:
       # 比べるのに要るのは scripts/ と各フォルダの .shelf-source だけ。ゲームの中身は落とさない
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -71,10 +71,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: 作り直して写す
