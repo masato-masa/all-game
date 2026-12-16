@@ -40,18 +40,22 @@ let W = 1280; const H = 720;    // logical size; W widens to fill a wide phone s
 const PIXEL = false;
 const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif';
 const TITLE = 'ロボアリーナ';
-const CONTROLS = [ // [where, gesture, move]
-  ['左', '相手へずらす', '歩く'],
-  ['左', 'うしろへ引いたまま', 'ガード（上下で高さ）'],
-  ['左', 'うしろへはらう', 'バックステップ'],
-  ['左', '上へはらう', 'ジャンプ'],
-  ['右', 'タップ', 'ジャブ'],
-  ['右', '相手へはらう', 'パンチ（角度で高さ）'],
-  ['右', 'うしろへはらう', '投げ（ガードをくずす）'],
-  ['右', '真上 / 真下へはらう', '対空 / 足払い'],
+const CONTROLS = [ // [gesture, move]: the whole screen works the same
+  ['タップ', 'ジャブ（中）'],
+  ['相手へはらう', 'ストレート（中）'],
+  ['上→相手へ', '頭こうげき（上）'],
+  ['下→相手へ', '足ばらい（下・転ばせる）'],
+  ['上→下', 'ふりおろし（上・重い）'],
+  ['下→上', 'アッパー（中・ふっとばす）'],
+  ['上→相手へ→うしろ', '投げ（ガード無視・うしろへ）'],
 ];
-const COMMANDS = [['下→相手へ ひとふで', '必殺技'], ['下→うしろへ ひとふで', 'ショット（飛び道具）'], ['ぐるっと円', '超必殺（ゲージ満タン）']];
-const KEYS_LINE = 'パソコン: ←→ 歩く/ガード（ガード中 ↑↓ で高さ） ・ ↑ ジャンプ ・ C バック ・ Z ジャブ ・ E/X/R 上/中/下パンチ ・ D 投げ ・ A ショット ・ S 足払い ・ Q 対空 ・ V 必殺 ・ B 超必殺 ・ M 消音';
+const MOVES_HELP = [
+  ['相手へ引いたまま', '歩く'],
+  ['うしろへ引いたまま', 'ガード'],
+  ['  そのまま指を上/下', '上段/下段ガード'],
+  ['うしろへはらう', 'バックステップ'],
+];
+const KEYS_LINE = 'パソコン: → 歩く ・ ← ガード（↑↓ を足して上段/下段） ・ C バック ・ Z ジャブ ・ X ストレート ・ E 頭 ・ S 足ばらい ・ R ふりおろし ・ Q アッパー ・ D 投げ ・ M 消音';
 const SHELF_URL = 'https://masato-masa.github.io/all-game/';
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap';
@@ -121,18 +125,16 @@ addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => { down.clear(); if (scene === 'play') scene = 'pause'; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'play') scene = 'pause'; });
 
-// ---- Touch: left half moves and defends, right half attacks. No on-screen buttons --------
-// Left: drag toward = walk, pull away and keep it there = guard in place (guarding never backs away);
-//       while guarding, the finger's height moves the guard up and down. A quick flick away = backstep,
-//       two quick flicks toward = dash, flick up = jump.
-// Right: tap = jab, flick toward = punch aimed by the flick's angle (steeper up = higher), away = throw,
-//        up = anti-air, down = sweep, one stroke down-then-toward = special, down-then-away = shot,
-//        a circle = super. Each side keeps its own finger. Nothing writes words over the fight.
-// Outside a fight both halves act the same (menus).
-const gestures = [];     // finished gestures waiting for the step: {kind:'tap'|'flick'|'double'|'cmd', side, x, y, dir, dx, vx, vy, quick}
-const touches = new Map(); // pointerId -> {side, x0, y0, x, y, ox, oy, t0, mode, trail}
+// ---- Touch: the whole screen works the same. No on-screen buttons -------------------------
+// Hold and drag sideways: toward the rival = walk, away and keep it there = guard (guarding never backs away);
+// while guarding, move the finger up or down for a high or low guard (3 steps).
+// Everything else is read when the finger lifts: tap = jab, flick toward = straight, flick away = backstep,
+// up→toward = head attack, down→toward = sweep, up→down = overhead smash, down→up = uppercut,
+// up→toward→back = throw. Fingers are independent (hold a guard with one, tap with another).
+// Outside a fight a tap or a flick works the menus. Nothing writes words over the fight.
+const gestures = [];     // finished gestures waiting for the step: {kind:'tap'|'stroke'|'flick', x, y, dirs, dir}
+const touches = new Map(); // pointerId -> {x0, y0, x, y, ox, oy, t0, mode: 'pending'|'stick'|'stroke', trail, guard, gy0}
 const touchFx = [];      // rings and streaks drawn where the fingers went
-let lastLeftFlick = null; // {dir, t}: two flicks toward make a dash
 function toGame(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
@@ -142,94 +144,91 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault(); startAudio(); lastInput = 'touch';
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   const p = toGame(e), now = clock.now();
-  const side = fightScene() ? (p.x < W / 2 ? 'L' : 'R') : 'M';
-  for (const [id, t] of touches) if (t.side === side && side !== 'R') touches.delete(id); // one steering finger per side
-  touches.set(e.pointerId, { side, x0: p.x, y0: p.y, x: p.x, y: p.y, ox: p.x, oy: p.y, t0: now, mode: 'pending', trail: [[p.x, p.y, now]] });
-  touchFx.push({ kind: 'ring', x: p.x, y: p.y, t: 0, side });
+  touches.set(e.pointerId, { x0: p.x, y0: p.y, x: p.x, y: p.y, ox: p.x, oy: p.y, t0: now, mode: 'pending', trail: [[p.x, p.y, now]], seq: touchSeq++ });
+  touchFx.push({ kind: 'ring', x: p.x, y: p.y, t: 0 });
 }, { passive: false });
+let touchSeq = 0;
 canvas.addEventListener('pointermove', e => {
   const t = touches.get(e.pointerId); if (!t) return;
   e.preventDefault();
   const p = toGame(e); t.x = p.x; t.y = p.y;
-  t.trail.push([p.x, p.y, clock.now()]); if (t.trail.length > 40) t.trail.shift();
+  t.trail.push([p.x, p.y, clock.now()]); if (t.trail.length > 120) t.trail.shift();
   updateTouchMode(t);
 }, { passive: false });
 function dir4(dx, dy) { return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
-function strokeShape(trail) { // 'qcf' (down then sideways) | 'circle' | null
-  if (trail.length < 5) return null;
-  let lo = 0; for (let i = 1; i < trail.length; i++) if (trail[i][1] > trail[lo][1]) lo = i;
-  const s = trail[0], m = trail[lo], e = trail[trail.length - 1];
-  const dy1 = m[1] - s[1], dx1 = m[0] - s[0], dx2 = e[0] - m[0], dy2 = e[1] - m[1];
-  // a circle: the stroke turns most of the way round its middle
-  let cx = 0, cy = 0; for (const q of trail) { cx += q[0]; cy += q[1]; } cx /= trail.length; cy /= trail.length;
-  let turn = 0, minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+const DIR8 = ['R', 'DR', 'D', 'DL', 'L', 'UL', 'U', 'UR'];
+function dir8(dx, dy) { return DIR8[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8]; }
+// A stroke read in pieces of seg_len: the direction of each piece, repeats merged ("U","UR","R","L"...).
+// A one-piece wobble between two equal pieces is dropped.
+function strokeDirs(trail) {
+  const out = [], seg = tune.seg_len;
+  let ax = trail[0][0], ay = trail[0][1];
+  const add = d => { if (out[out.length - 1] !== d) out.push(d); };
   for (let i = 1; i < trail.length; i++) {
-    const a0 = Math.atan2(trail[i - 1][1] - cy, trail[i - 1][0] - cx), a1 = Math.atan2(trail[i][1] - cy, trail[i][0] - cx);
-    let d = a1 - a0; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; turn += d;
+    const dx = trail[i][0] - ax, dy = trail[i][1] - ay;
+    if (Math.hypot(dx, dy) >= seg) { add(dir8(dx, dy)); ax = trail[i][0]; ay = trail[i][1]; }
   }
-  for (const q of trail) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
-  if (Math.abs(turn) > Math.PI * 1.5 && maxX - minX > 50 && maxY - minY > 50) return { kind: 'circle' };
-  if (dy1 > 40 && Math.abs(dx1) < dy1 * 0.8 && Math.abs(dx2) > 40 && dy2 < Math.abs(dx2) * 0.7) return { kind: 'qcf', dx: Math.sign(dx2) };
-  return null;
+  const e = trail[trail.length - 1], rx = e[0] - ax, ry = e[1] - ay;
+  if (Math.hypot(rx, ry) >= seg * 0.6) add(dir8(rx, ry));
+  for (let i = out.length - 2; i >= 1; i--) if (out[i - 1] === out[i + 1]) { out.splice(i, 2); }
+  return out;
 }
 function endTouch(e, cancelled) {
   const t = touches.get(e.pointerId); if (!t) return;
   e.preventDefault(); touches.delete(e.pointerId);
   if (cancelled) return;
   const now = clock.now(), dx = t.x - t.x0, dy = t.y - t.y0, dist = Math.hypot(dx, dy), dt = now - t.t0;
-  const push = g => gestures.push({ side: t.side, x: t.x0, y: t.y0, ...g });
-  if (t.side === 'L') { // only a quick release counts as a flick; a drag already steered
+  const push = g => gestures.push({ x: t.x0, y: t.y0, ...g });
+  if (t.mode === 'pending' && dist < tune.tap_max_move && dt < tune.tap_max_time) { push({ kind: 'tap' }); return; }
+  if (!fightScene()) { // menus: a tap or a flick
+    if (dist >= tune.flick_min_move) push({ kind: 'flick', dir: dir4(dx, dy) });
+    else if (dist < tune.tap_max_move) push({ kind: 'tap' });
+    return;
+  }
+  if (t.mode === 'stick') { // only a quick sideways flick counts: away = backstep, toward = straight. A held drag already steered.
     const old = t.trail.find(q => now - q[2] <= 0.14) || t.trail[0];
     const fx = t.x - old[0], fy = t.y - old[1];
-    const quick = dt < 0.32 && dist >= tune.flick_min_move;
+    const quick = dist >= tune.flick_min_move && (dt < tune.backstep_flick || dist / dt > tune.flick_speed);
     if (t.guard && !quick) return; // letting go of a held guard is not a flick
     if (quick || Math.hypot(fx, fy) >= tune.flick_min_move * 1.4) {
       const vx = quick ? dx : fx, vy = quick ? dy : fy;
-      const d = vy < -Math.abs(vx) * 0.6 ? 'up' : dir4(vx, vy);
-      if (d === 'up') push({ kind: 'flick', dir: 'up', dx: Math.abs(vx) > Math.abs(vy) * 0.45 ? Math.sign(vx) : 0 });
-      else if (d === 'left' || d === 'right') { // one quick flick (a backstep if it's away), two make a dash if toward
-        push({ kind: 'flick', dir: d, quick: quick && dt < tune.backstep_flick });
-        if (lastLeftFlick && lastLeftFlick.dir === d && now - lastLeftFlick.t < tune.double_flick) { push({ kind: 'double', dir: d }); lastLeftFlick = null; }
-        else lastLeftFlick = { dir: d, t: now };
+      if (Math.abs(vx) >= Math.abs(vy) * 0.8) {
+        push({ kind: 'stroke', dirs: [vx > 0 ? 'R' : 'L'] });
+        touchFx.push({ kind: 'streak', x0: t.x - vx, y0: t.y - vy, x1: t.x, y1: t.y, t: 0 });
       }
-      touchFx.push({ kind: 'streak', x0: t.x - vx, y0: t.y - vy, x1: t.x, y1: t.y, t: 0 });
     }
     return;
   }
-  if (t.mode === 'pending' && dist < tune.tap_max_move && dt < tune.tap_max_time) { push({ kind: 'tap' }); return; }
-  const shape = t.side === 'R' ? strokeShape(t.trail) : null;
-  if (shape) { push({ kind: 'cmd', cmd: shape.kind, dx: shape.dx || 0 }); touchFx.push({ kind: 'trail', pts: t.trail.map(q => [q[0], q[1]]), t: 0 }); return; }
-  let vx = dx, vy = dy;
-  if (dt > 0.35) { const old = t.trail.find(q => now - q[2] <= 0.12) || t.trail[0]; vx = t.x - old[0]; vy = t.y - old[1]; }
-  if (Math.hypot(vx, vy) >= tune.flick_min_move) {
-    push({ kind: 'flick', dir: dir4(vx, vy), vx, vy });
-    touchFx.push({ kind: 'streak', x0: t.x - vx, y0: t.y - vy, x1: t.x, y1: t.y, t: 0 });
-  } else if (dist < tune.tap_max_move) push({ kind: 'tap' });
+  let len = 0; for (let i = 1; i < t.trail.length; i++) len += Math.hypot(t.trail[i][0] - t.trail[i - 1][0], t.trail[i][1] - t.trail[i - 1][1]);
+  if (dt > tune.stroke_max_time || len < tune.flick_min_move) return; // path length, so 上→下 that ends where it began still counts
+  const dirs = strokeDirs(t.trail);
+  if (!dirs.length) return;
+  push({ kind: 'stroke', dirs });
+  if (dirs.length > 1) touchFx.push({ kind: 'trail', pts: t.trail.map(q => [q[0], q[1]]), t: 0 });
+  else touchFx.push({ kind: 'streak', x0: t.x0, y0: t.y0, x1: t.x, y1: t.y, t: 0 });
 }
 canvas.addEventListener('pointerup', e => endTouch(e, false), { passive: false });
 canvas.addEventListener('pointercancel', e => endTouch(e, true), { passive: false });
 document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 document.addEventListener('gesturestart', e => e.preventDefault());
-function updateTouchMode(t) { // the left finger becomes a stick once it moves (held still it does nothing)
-  if (t.side !== 'L') { if (Math.hypot(t.x - t.x0, t.y - t.y0) >= tune.tap_max_move) t.mode = 'move'; return; }
-  const dist = Math.hypot(t.x - t.ox, t.y - t.oy);
+// A finger whose first move is clearly sideways steers (walk or guard) for as long as it's held;
+// one that first goes up or down (or diagonally) draws a stroke, read when it lifts.
+function updateTouchMode(t) {
   if (t.mode === 'pending') {
-    if (dist >= tune.stick_dead) t.mode = 'stick';
-    else if (clock.now() - t.t0 >= 0.12) t.mode = 'hold';
-  } else if (t.mode === 'hold' && dist >= tune.stick_dead) t.mode = 'stick';
-  if (t.mode === 'stick') { // the centre follows a finger that goes far, so it can turn back at once
-    const max = 70, ddx = t.x - t.ox, ddy = t.y - t.oy, d = Math.hypot(ddx, ddy);
-    if (d > max) { t.ox = t.x - ddx / d * max; t.oy = t.y - ddy / d * max; }
+    const dx = t.x - t.x0, dy = t.y - t.y0;
+    if (Math.hypot(dx, dy) < tune.stick_dead) return;
+    t.mode = fightScene() && Math.abs(dx) > Math.abs(dy) * tune.stick_ratio ? 'stick' : 'stroke';
+  }
+  if (t.mode === 'stick') { // the centre follows a finger that goes far sideways, so it can turn back at once
+    const max = 70, ddx = t.x - t.ox;
+    if (Math.abs(ddx) > max) t.ox = t.x - Math.sign(ddx) * max;
   }
 }
-function leftStick() { // what the left finger asks for now, in screen terms: {hx: -1|0|1, t: the touch}
-  let t = null; for (const v of touches.values()) if (v.side === 'L') t = v;
-  if (!t) return { hx: 0, on: false, t: null };
-  for (const v of touches.values()) updateTouchMode(v);
-  if (t.mode !== 'stick') return { hx: 0, on: true, t };
-  const dx = t.x - t.ox;
-  return { hx: Math.abs(dx) >= tune.stick_dead * 0.6 ? Math.sign(dx) : 0, on: true, t };
+function stickTouch() { // the newest finger that is steering
+  let best = null; for (const v of touches.values()) if (v.mode === 'stick' && (!best || v.seq > best.seq)) best = v;
+  return best;
 }
+function stickDir(t) { const dx = t.x - t.ox; return Math.abs(dx) >= tune.stick_dead * 0.6 ? Math.sign(dx) : 0; }
 
 
 // ---- Audio: started on first input, mute on M --------------------------------------------
@@ -272,7 +271,6 @@ const sfx = {
   whoosh() { noise(0.14, 0.18, 900, 0.4); },
   breakPart() { noise(0.4, 0.6, 300, 0.5); tone(180, 0.35, 'sawtooth', 0.25, 0.3); setTimeout(() => tone(1400, 0.2, 'square', 0.1, 0.5), 40); },
   windup(small) { if (small) tone(240, 0.08, 'triangle', 0.05, 1.6); else tone(160, 0.25, 'sawtooth', 0.08, 2.2); },
-  special() { tone(90, 0.5, 'sawtooth', 0.3, 0.5); noise(0.5, 0.5, 250, 0.4); },
   ko() { noise(0.9, 0.7, 180, 0.4); tone(70, 0.9, 'sawtooth', 0.35, 0.4); },
   ui() { tone(520, 0.05, 'square', 0.12); },
   uiBack() { tone(330, 0.06, 'square', 0.12); },
@@ -282,7 +280,6 @@ const sfx = {
   tech() { tone(740, 0.08, 'triangle', 0.22); noise(0.08, 0.3, 2600); },
   lowBat() { tone(880, 0.09, 'square', 0.1); setTimeout(() => tone(660, 0.12, 'square', 0.1), 120); },
   powerDown() { tone(520, 0.9, 'sawtooth', 0.22, 0.12); setTimeout(() => noise(0.3, 0.3, 300, 0.5), 300); },
-  shot(big) { tone(big ? 300 : 620, big ? 0.3 : 0.14, 'square', 0.14, 0.4); noise(0.12, 0.25, 2200); },
 };
 
 // ---- Parts and builds ---------------------------------------------------------------------
@@ -308,7 +305,8 @@ function buildStats(b) {
   const slow = clamp(1 - Math.max(0, wt - tune.weight_free) / tune.weight_slow, 0.55, 1);
   return {
     wt, power: (a.jab * 3 + a.heavy) * (c.power || 1) / 34, speed: l.speed * slow / 340,
-    tough: (c.hp + h.hp + part('arm', b.arm).hp + l.hp) * c.armor / 260, charge: c.energy * h.energy / 1.7,
+    tough: (c.hp + h.hp + part('arm', b.arm).hp + l.hp) * c.armor / 260,
+    reach: (a.reach + (h.reach || 0) + (conceptOfBuild(b) === 'long' ? 15 : 0) + 20) / 60,
     battery: part('cell', b.cell).cap / part('cell', b.cell).save / 135,
   };
 }
@@ -355,17 +353,17 @@ function updateFx(dt) {
 }
 
 // ---- Fighters ---------------------------------------------------------------------------
-// state: idle walk guard | jab heavy sweep aa throw shot special super | dodge dash air dive | stun block down ko
+// state: idle walk guard | jab straight head sweep smash upper throw | dodge | stun block down ko
 function makeFighter(build, color, x, facing, name, isPlayer, ai) {
   const con = conceptOfBuild(build), k = tune.part_hp_mul * (con === 'guard' ? 1.1 : 1) * ((ai && ai.body) || 1);
   const pmax = {}; for (const s of PART_KEYS) pmax[s] = Math.round(part(s, build[s]).hp * k);
   const hp = PART_KEYS.reduce((t, s) => t + pmax[s], 0);
   return {
     build, color, name, isPlayer, ai, x, y: 0, vx: 0, vy: 0, slide: 0, f: facing, concept: con,
-    hpMax: hp, hp, energy: 0, batMax: part('cell', build.cell).cap, bat: part('cell', build.cell).cap, lowWarned: false, off: false, lastThrowIn: -9,
+    hpMax: hp, hp, batMax: part('cell', build.cell).cap, bat: part('cell', build.cell).cap, lowWarned: false, off: false,
     pmax, php: { ...pmax }, gone: { head: false, core: false, arm: false, legs: false }, // gone = broken down (it stays on)
-    state: 'idle', st: 0, hitDone: false, stun: 0, invuln: 0, dodgeCd: 0, guardT: -9, mv: null, extra: 0, gy: tune.guard_mid, aimH: tune.guard_mid,
-    combo: 0, buffer: null, want: { guard: false, walk: 0, gy: null }, anim: 0, flash: 0, walkCycle: 0, lastHitBy: null,
+    state: 'idle', st: 0, hitDone: false, stun: 0, invuln: 0, dodgeCd: 0, guardT: -9, mv: null, extra: 0, gy: tune.guard_mid,
+    combo: 0, buffer: null, want: { guard: false, walk: 0, lv: null }, anim: 0, flash: 0, walkCycle: 0, lastHitBy: null,
     smokeT: 0, jabRun: 0, aiState: { next: 0.6, notice: -1, plan: null, punish: false, jabs: 0 },
   };
 }
@@ -376,29 +374,35 @@ const coreP = r => part('core', r.build.core);
 const cellP = r => part('cell', r.build.cell);
 const headP = r => part('head', r.build.head);
 function powerOf(r) { return r.gone.arm ? tune.broken_arm_power : 1; }
-const NO_HEAD = { energy: 1, perfect: 0.5, shot: 1, counter: 1, solar: 0, id: 'broken' };
+const NO_HEAD = { perfect: 0.5, counter: 1, solar: 0, reach: 0, windup: 1, id: 'broken' };
 function headAb(r) { return r.gone.head ? NO_HEAD : headP(r); } // a broken head loses its ability
 function speedOf(r) {
   const slow = clamp(1 - Math.max(0, buildWeight(r.build) - tune.weight_free) / tune.weight_slow, 0.55, 1);
   return legP(r).speed * slow * (r.gone.legs ? tune.broken_legs_speed : 1) * (r.concept === 'speed' ? 1.12 : 1);
 }
-function energyMul(r) { return coreP(r).energy * (r.gone.head ? tune.broken_head_gauge : headP(r).energy) * (r.concept === 'tech' ? 1.4 : 1); }
+function reachOf(r) { return armP(r).reach + (headAb(r).reach || 0) + (r.concept === 'long' ? 15 : 0); }
 const BODY = 56; // half-width of a body for hits and pushing
-const ATTACKS = ['jab', 'heavy', 'sweep', 'aa', 'throw', 'shot', 'special', 'super'];
+const ATTACKS = ['jab', 'straight', 'head', 'sweep', 'smash', 'upper', 'throw'];
+// Every attack comes in high, mid or low. A guard held at that height stops it; the throw ignores guards.
+// Where it lands: high = head, mid = body, low = legs.
+const LEVEL = { jab: 'mid', straight: 'mid', head: 'high', sweep: 'low', smash: 'high', upper: 'mid' };
+const LEVELS = ['high', 'mid', 'low'];
+const PART_AT = { high: 'head', mid: 'core', low: 'legs' };
+function levelH(lv) { return lv === 'high' ? tune.guard_high : lv === 'low' ? tune.guard_low : tune.guard_mid; }
+function levelOf(h) { return h >= (tune.guard_mid + tune.guard_high) / 2 ? 'high' : h <= (tune.guard_mid + tune.guard_low) / 2 ? 'low' : 'mid'; }
 
 // ---- Battery: every move, step and guard uses it. Empty = the robot shuts down and loses ------
-const MOVE_COST = { jab: 'bat_jab', dive: 'bat_jab', heavy: 'bat_heavy', sweep: 'bat_sweep', aa: 'bat_aa', throw: 'bat_throw', shot: 'bat_shot',
-  special: 'bat_special', super: 'bat_super', dodge: 'bat_dodge', dash: 'bat_dodge', jump: 'bat_jump' };
-const MOVES_BY_LEGS = new Set(['dodge', 'dash', 'jump']);
+const MOVE_COST = { jab: 'bat_jab', straight: 'bat_straight', head: 'bat_head', sweep: 'bat_sweep', smash: 'bat_smash', upper: 'bat_upper',
+  throw: 'bat_throw', dodge: 'bat_dodge' };
 function moveMul(r) { // getting about costs more for a heavy robot and for some legs
   return (1 + Math.max(0, buildWeight(r.build) - tune.weight_free) / tune.weight_slow) * (legP(r).drain || 1);
 }
 function batCost(r, action) {
-  const a = action.startsWith('jump') ? 'jump' : action, key = MOVE_COST[a];
+  const key = MOVE_COST[action];
   if (!key) return 0;
-  return tune[key] * batMul(r) * (MOVES_BY_LEGS.has(a) ? moveMul(r) : (armP(r).cost || 1));
+  return tune[key] * batMul(r) * (action === 'dodge' ? moveMul(r) : (armP(r).cost || 1));
 }
-function batMul(r) { return cellP(r).save * (r.gone.core ? tune.broken_core_drain : 1); } // a broken body leaks
+function batMul(r) { return cellP(r).save * (coreP(r).save || 1) * (r.gone.core ? tune.broken_core_drain : 1); } // a broken body leaks
 function useBattery(r, amt) { if (amt > 0) r.bat = Math.max(0, r.bat - amt); }
 function pay(r, action) { // false (and nothing happens) when the battery can't cover the move
   const c = batCost(r, action);
@@ -422,7 +426,7 @@ function batteryTick(r, dt) { // the steady drain: standing, walking, holding a 
   }
 }
 function batteryOut(r, by) { // shut down where it stands: no parts fly, the lights go out
-  r.off = true; setState(r, 'ko'); r.stun = 0; r.vx = 0; r.slide = 0; r.mv = null; r.armor = false; r.aaGuard = false;
+  r.off = true; setState(r, 'ko'); r.stun = 0; r.vx = 0; r.slide = 0; r.mv = null;
   fx.slowmo = 0.9; fx.flash = 0.3; fx.shake = Math.max(fx.shake, 6); sfx.powerDown();
   sparks(r.x, FLOOR - r.y - 150, 10, 0, '#9fe8ff', 260); puff(r.x, FLOOR - r.y - 160, 4, '#2c2d33', 20);
   state.koT = 0; state.winner = by; state.batOut = r;
@@ -430,74 +434,52 @@ function batteryOut(r, by) { // shut down where it stands: no parts fly, the lig
 }
 function free(r) { return ['idle', 'walk', 'guard'].includes(r.state); }
 function guarding(r) { return r.state === 'guard' || r.state === 'block'; }
-function guardHalf(r) { return tune.guard_half * (r.concept === 'guard' ? 1.15 : 1) * (armP(r).guardSize || 1); }
-function setState(r, s) { r.state = s; r.st = 0; r.hitDone = false; r.bites = 0; r.fired = false; }
-function queue(r, action, aim) { r.buffer = { action, aim, t: tune.input_buffer }; }
-// Frame data for a move, read when it starts. a startup, b active, c recovery (seconds).
+function guardHalf(r) { return tune.guard_half * (r.concept === 'guard' ? 1.15 : 1); }
+function setState(r, s) { r.state = s; r.st = 0; r.hitDone = false; }
+function queue(r, action) { r.buffer = { action, t: tune.input_buffer }; }
+// Frame data for a move, read when it starts. a startup (the visible wind-up), b active, c recovery (seconds).
 function moveData(r, kind) {
-  const arm = armP(r), con = r.concept, core = coreP(r);
-  const pow = (con === 'power' ? 1.15 : 1) * (core.power || 1);
-  if (kind === 'jab') return { a: tune.jab_startup * arm.jabStart * (con === 'speed' ? 0.85 : 1), b: tune.jab_active, c: tune.jab_recover + Math.max(0, r.jabRun - 2) * tune.jab_fatigue,
-    dmg: arm.jab, reach: tune.jab_reach + arm.reach, stun: tune.jab_stun, block: tune.jab_block, push: tune.jab_push, h: tune.jab_h };
-  if (kind === 'heavy') return { a: arm.windup + tune.heavy_windup_add, b: tune.heavy_active, c: tune.heavy_recover, dmg: arm.heavy * pow, reach: tune.heavy_reach + arm.reach,
-    stun: tune.heavy_stun, block: tune.heavy_block, push: tune.heavy_push, h: r.aimH, heavy: true, lunge: tune.heavy_lunge * (legP(r).lunge || 1) };
-  if (kind === 'sweep') return { a: tune.sweep_startup, b: tune.sweep_active, c: tune.sweep_recover, dmg: tune.sweep_dmg, reach: tune.sweep_reach,
-    stun: 0, block: 0.2, push: 90, h: tune.sweep_h, kd: true };
-  if (kind === 'aa') return { a: tune.aa_startup, b: tune.aa_active, c: tune.aa_recover, dmg: tune.aa_dmg, reach: tune.aa_reach,
-    stun: 0.3, block: 0.16, push: 80, h: tune.aa_h, kd: true };
-  if (kind === 'throw') return { a: tune.throw_startup, b: tune.throw_active, c: tune.throw_recover, dmg: tune.throw_dmg, reach: tune.throw_reach,
-    stun: 0, block: 0, push: 0, grab: true, kd: true, part: 'core' };
-  if (kind === 'shot') return { a: tune.shot_startup * (headAb(r).shot || 1), b: 0.05, c: tune.shot_recover * (con === 'shooter' ? 0.7 : 1) };
-  const sup = kind === 'super';
-  const m = { a: tune.special_windup * (con === 'tech' ? 0.85 : 1), b: tune.special_active, c: tune.special_recover,
-    dmg: tune.special_dmg * pow * (sup ? tune.super_mul : 1), reach: tune.special_reach, stun: 0.5, block: 0.24, push: 160, h: tune.special_h, kd: true, sup };
-  if (arm.id === 'hammer') m.h = tune.sweep_h; // the hammer pounds the floor: a low guard stops it
-  if (arm.id === 'claw') { m.grab = true; m.a *= 0.7; m.part = 'core'; }
-  if (arm.id === 'saw') { m.kd = false; m.dmg *= 0.55; }
-  if (arm.id === 'cannon') { m.c *= 0.9; }
-  if (sup) m.a = Math.max(0.2, m.a * 0.85);
-  return m;
-}
-function shotCount(r) { return state.shots.filter(s => s.owner === r).length; }
-function tryAction(r, other, action, aim) {
-  if (r.state === 'ko' || r.stun > 0 || r.state === 'down') return false;
-  if (r.state === 'air') {
-    if (action === 'jab' || action === 'heavy') { if (r.airAtk || !pay(r, 'dive')) return false; r.airAtk = true; setState(r, 'dive'); r.vx = r.f * 380; r.vy = Math.min(r.vy, 300); return true; }
-    if (action === 'shot' && legP(r).airShot && !r.airAtk) { if (!pay(r, 'shot')) return false; r.airAtk = true; fireShot(r, false); return true; }
-    return false;
+  const arm = armP(r), con = r.concept, core = coreP(r), reach = reachOf(r);
+  const hd = headAb(r).windup || 1;
+  const pow = (core.power || 1) * (kind !== 'jab' && con === 'power' ? 1.15 : 1);
+  const lv = LEVEL[kind], h = lv ? levelH(lv) : tune.guard_mid;
+  if (kind === 'jab') return { lv, h, a: tune.jab_startup * arm.jabStart * (con === 'speed' ? 0.85 : 1) * hd, b: tune.jab_active,
+    c: tune.jab_recover + Math.max(0, r.jabRun - 2) * tune.jab_fatigue,
+    dmg: arm.jab * pow, reach: tune.jab_reach + reach, stun: tune.jab_stun, block: tune.jab_block, push: tune.jab_push };
+  if (kind === 'straight' || kind === 'head') {
+    const st = kind === 'straight';
+    return { lv, h, a: (arm.windup * tune.straight_windup_k + (st ? tune.straight_windup_add : tune.head_windup_add)) * hd, b: tune.straight_active, c: tune.straight_recover,
+      dmg: arm.heavy * tune.straight_mul * pow, reach: (st ? tune.straight_reach : tune.head_reach) + reach, stun: st ? tune.straight_stun : tune.head_stun,
+      block: tune.straight_block, push: st ? tune.straight_push : tune.straight_push * 0.8, lunge: tune.straight_lunge * (st ? 1 : 0.6) * (legP(r).lunge || 1), blocked: tune.blocked_mid_stun };
   }
+  if (kind === 'sweep') return { lv, h, a: tune.sweep_startup * hd, b: tune.sweep_active, c: tune.sweep_recover,
+    dmg: arm.jab * tune.sweep_mul * pow, reach: tune.sweep_reach + reach, stun: 0, block: tune.sweep_block, push: 60, kd: 'here' };
+  if (kind === 'smash' || kind === 'upper') {
+    const sm = kind === 'smash', tech = con === 'tech' ? 0.85 : 1;
+    return { lv, h, a: ((sm ? tune.smash_windup : tune.upper_windup) + arm.windup * 0.4) * hd * tech, b: sm ? tune.smash_active : tune.upper_active,
+      c: sm ? tune.smash_recover : tune.upper_recover, dmg: arm.heavy * tune.big_mul * pow * (core.big || 1) * (sm ? arm.smash || 1 : 1),
+      reach: (sm ? tune.smash_reach : tune.upper_reach) + reach, stun: tune.smash_stun, block: tune.big_block, push: sm ? 150 : tune.upper_push,
+      blocked: tune.blocked_big_stun, lunge: sm ? 60 : 50, kd: sm ? null : 'away' };
+  }
+  return { h: tune.guard_mid, a: tune.throw_startup * hd, b: tune.throw_active, c: tune.throw_recover, dmg: tune.throw_dmg * (arm.throwMul || 1) * pow,
+    reach: tune.throw_reach + (con === 'long' ? 10 : 0), stun: 0, block: 0, push: 0, grab: true, kd: 'throw', part: 'core' };
+}
+function tryAction(r, other, action) {
+  if (r.state === 'ko' || r.stun > 0 || r.state === 'down') return false;
   if (!free(r)) return false;
   if (ATTACKS.includes(action)) {
-    if (action === 'shot' && shotCount(r) >= (r.concept === 'shooter' ? 2 : 1)) return false;
-    if (r.gone.arm && (action === 'special' || action === 'super')) return !!r.isPlayer; // a broken arm can't fire its weapon's big moves
-    if (action === 'super' && r.energy < 100) return !!r.isPlayer;
     if (!pay(r, action)) return !!r.isPlayer; // the player's press is used up; a rival just tries something else
-    if (action === 'super') {
-      r.energy = 0; fx.flash = 0.5; fx.slowmo = 0.35;
-    }
     if (action === 'jab') { r.jabRun = state.t - (r.lastJab ?? -9) < tune.jab_chain_gap ? r.jabRun + 1 : 1; r.lastJab = state.t; } else r.jabRun = 0;
-    if (action === 'heavy') r.aimH = clamp(aim ?? tune.guard_mid, tune.punch_low, tune.punch_high);
     setState(r, action); r.mv = moveData(r, action); r.extra = 0;
     sfx.windup(action === 'jab');
-    if (action === 'super') r.invuln = r.mv.a;
     events.push({ kind: 'move', who: r.name, move: action });
     return true;
   }
-  if (action === 'dodge' || action === 'dash') {
+  if (action === 'dodge') { // the backstep: the only way back
     if (r.dodgeCd > 0 || !pay(r, action)) return false;
-    const cd = tune.dodge_cooldown * (r.concept === 'speed' ? 0.7 : 1) * (headAb(r).id === 'sensor' ? 0.85 : 1);
-    setState(r, action); r.dodgeCd = cd;
-    const legK = legP(r).dodge * (r.gone.legs ? tune.broken_legs_jump : 1);
-    if (action === 'dodge') { r.invuln = tune.dodge_invuln; r.vx = -r.f * tune.dodge_speed * legK; }
-    else r.vx = r.f * tune.dash_speed * legK;
-    sfx.whoosh(); events.push({ kind: 'move', who: r.name, move: action }); return true;
-  }
-  if (action === 'jump' || action === 'jumpF' || action === 'jumpB') {
-    if (!pay(r, 'jump')) return false;
-    r.vy = legP(r).jump * (r.gone.legs ? tune.broken_legs_jump : 1);
-    const d = action === 'jumpF' ? r.f : action === 'jumpB' ? -r.f : 0;
-    setState(r, 'air'); r.airAtk = false; r.vx = d * speedOf(r) * 0.95;
-    events.push({ kind: 'move', who: r.name, move: 'jump' }); return true;
+    setState(r, 'dodge'); r.dodgeCd = tune.dodge_cooldown * (r.concept === 'speed' ? 0.7 : 1) * (headAb(r).id === 'sensor' ? 0.85 : 1);
+    r.invuln = tune.dodge_invuln; r.vx = -r.f * tune.dodge_speed * legP(r).dodge * (r.gone.legs ? tune.broken_legs_step : 1);
+    sfx.whoosh(); events.push({ kind: 'move', who: r.name, move: 'dodge' }); return true;
   }
   return false;
 }
@@ -511,19 +493,9 @@ function attackPhase(r) { // {p: 'startup' | 'active' | 'recover' | 'done', k} f
   return { p: 'done', a, b, c };
 }
 function gapOf(r, o) { return Math.abs(o.x - r.x) - BODY * 2; }
-function inReach(r, o, reach, needGround) {
-  const gap = gapOf(r, o);
+function inReach(r, o, reach) {
   const facing = Math.sign(o.x - r.x) === r.f || Math.abs(o.x - r.x) < 10;
-  if (!facing || gap > reach) return false;
-  if (needGround) return o.y < 30;
-  return Math.abs(o.y - r.y) < 150;
-}
-function fireShot(r, big) {
-  const arm = armP(r), con = r.concept;
-  const sp = tune.shot_speed * (arm.shotSpeed || 1) * (con === 'shooter' ? 1.15 : 1) * (big ? 1.4 : 1);
-  const dmg = (big ? r.mv.dmg : tune.shot_dmg * (arm.shotDmg || 1) * (coreP(r).shotDmg || 1) * (con === 'shooter' ? 1.3 : 1)) * powerOf(r);
-  state.shots.push({ owner: r, x: frontX(r) + r.f * 30, y: r.y + 150, vx: r.f * sp, dmg, big, t: 0, kd: big });
-  sfx.shot(big);
+  return facing && gapOf(r, o) <= reach && o.y < 60;
 }
 function updateFighter(r, o, dt) {
   r.st += dt; r.anim += dt; r.flash = Math.max(0, r.flash - dt * 5); r.perfectT = Math.max(0, (r.perfectT || 0) - dt);
@@ -537,25 +509,22 @@ function updateFighter(r, o, dt) {
     const at = { head: [4, 195], arm: [36, 145], legs: [0, 40], core: [-10, 120] };
     for (const k of PART_KEYS) if (r.gone[k] && frand() < 0.35) sparks(r.x + r.f * at[k][0], FLOOR - r.y - at[k][1], 2, 0, '#9fe8ff', 160);
   }
-  if (r.state === 'down') {
+  if (r.state === 'down') { // on the floor nothing can hit it; getting up gives a moment of invulnerability
     r.stun -= dt; physics(r, dt);
-    if (r.stun <= 0 && r.y <= 0) { setState(r, 'idle'); r.invuln = tune.getup_invuln; r.combo = 0; }
+    if (r.stun <= 0 && r.y <= 0) { setState(r, 'idle'); r.invuln = tune.getup_invuln; r.combo = 0; events.push({ kind: 'getup', who: r.name }); }
     return;
   }
   if (r.stun > 0) {
     r.stun -= dt;
     physics(r, dt);
-    if (r.stun <= 0) { setState(r, r.y > 0 ? 'air' : 'idle'); r.combo = 0; }
+    if (r.stun <= 0) { setState(r, 'idle'); r.combo = 0; }
     return;
   }
-  if (free(r) || r.state === 'air') {
-    const dirTo = Math.sign(o.x - r.x) || r.f;
-    if (r.state !== 'air') r.f = dirTo;
-  }
-  if (r.buffer && tryAction(r, o, r.buffer.action, r.buffer.aim)) r.buffer = null;
+  if (free(r)) r.f = Math.sign(o.x - r.x) || r.f;
+  if (r.buffer && tryAction(r, o, r.buffer.action)) r.buffer = null;
   const w = r.want;
-  // the guard plate slides to the height asked for (it can't jump there)
-  const gyTo = clamp(w.gy ?? r.gy, tune.guard_min, tune.guard_max);
+  // the guard plate goes to one of three heights (it slides there, it can't jump)
+  const gyTo = levelH(w.lv || 'mid');
   r.gy += clamp(gyTo - r.gy, -tune.guard_speed * dt, tune.guard_speed * dt);
   if (free(r)) {
     const away = w.walk !== 0 && w.walk !== r.f;
@@ -572,140 +541,73 @@ function updateFighter(r, o, dt) {
     if (r.state === 'jab') {
       if (ap.p === 'startup' && r.st < dt * 1.5) r.vx = gapOf(r, o) > mv.reach * 0.8 ? r.f * 40 / (ap.a + ap.b) : 0;
       if (ap.p === 'active' && !r.hitDone && inReach(r, o, mv.reach)) { r.hitDone = true; hitWith(r, o, 'jab', mv); }
-    } else if (r.state === 'heavy') {
-      if (ap.p === 'startup') r.vx = -r.f * 20;
-      if (ap.p === 'active') { r.vx = r.f * mv.lunge / ap.b; if (!r.hitDone && inReach(r, o, mv.reach)) { r.hitDone = true; hitWith(r, o, 'heavy', mv); } }
     } else if (r.state === 'sweep') {
       r.vx = ap.p === 'active' ? r.f * 120 : 0;
-      if (ap.p === 'active' && !r.hitDone && inReach(r, o, mv.reach, true)) { r.hitDone = true; hitWith(r, o, 'sweep', mv); }
-    } else if (r.state === 'aa') {
-      r.vx = 0;
-      if (ap.p === 'startup' || ap.p === 'active') r.aaGuard = true;
-      if (ap.p === 'active' && !r.hitDone) {
-        const dx = Math.abs(o.x - r.x) - BODY * 2, airborne = o.y > 40;
-        if ((airborne && dx < mv.reach + 40 && o.y < 320) || (!airborne && dx < mv.reach * 0.5)) { r.hitDone = true; hitWith(r, o, 'aa', { ...mv, kd: airborne, dmg: airborne ? mv.dmg : mv.dmg * 0.5 }); }
-      }
+      if (ap.p === 'active' && !r.hitDone && inReach(r, o, mv.reach)) { r.hitDone = true; hitWith(r, o, 'sweep', mv); }
     } else if (r.state === 'throw') {
       r.vx = ap.p === 'startup' ? r.f * 60 : 0;
-      if (ap.p === 'active' && !r.hitDone && inReach(r, o, mv.reach, true)) { r.hitDone = true; tryThrow(r, o, mv); }
-    } else if (r.state === 'shot') {
-      r.vx = 0;
-      if (ap.p === 'active' && !r.fired) { r.fired = true; fireShot(r, false); }
-    } else updateSpecial(r, o, ap, dt);
+      if (ap.p === 'active' && !r.hitDone && inReach(r, o, mv.reach)) { r.hitDone = true; tryThrow(r, o, mv); }
+    } else { // straight, head, smash, upper: pull back in the wind-up, then step into the blow
+      if (ap.p === 'startup') r.vx = r.state === 'upper' ? 0 : -r.f * 20;
+      if (ap.p === 'active') { r.vx = r.f * mv.lunge / ap.b; if (!r.hitDone && inReach(r, o, mv.reach)) { r.hitDone = true; hitWith(r, o, r.state, mv); } }
+    }
     if (ap.p === 'recover') r.vx *= 0.8;
-    if (ap.p !== 'startup' && ap.p !== 'active') r.aaGuard = false;
-    if (ap.p === 'done') { setState(r, 'idle'); r.mv = null; r.aaGuard = false; }
+    if (ap.p === 'done') { setState(r, 'idle'); r.mv = null; }
   } else if (r.state === 'dodge') {
     r.vx *= 0.9;
     if (r.st >= tune.dodge_time) { setState(r, 'idle'); r.vx = 0; }
-  } else if (r.state === 'dash') {
-    if (r.st >= tune.dash_time) { setState(r, 'idle'); r.vx *= 0.3; }
-  } else if (r.state === 'dive') {
-    if (!r.hitDone && Math.abs(o.x - r.x) < BODY * 2 + 40 && r.y < o.y + 200 && r.y > o.y - 40) {
-      r.hitDone = true;
-      if (!o.aaGuard) { hitWith(r, o, 'dive', { dmg: tune.dive_dmg, stun: 0.36, block: 0.2, push: 60, h: tune.dive_h }); r.vy = 500; r.vx = -r.f * 200; } // an anti-air in progress beats a jump-in
-    }
   }
   physics(r, dt);
 }
-// A throw grabs a robot standing on the floor, guarding or not. It can't grab one that is in the
-// air, knocked down, stunned or still blocking, and the grabbed side breaks it by throwing at the same time.
+// A throw grabs a robot standing on the floor, guarding or not (at any height). It can't grab one that is
+// knocked down, stunned, still blocking or stepping back. A hit during the thrower's wind-up stops it.
 function throwable(o) {
-  return o.y <= 0 && o.invuln <= 0 && !['stun', 'block', 'down', 'ko', 'air', 'dive', 'dodge'].includes(o.state);
+  return o.y <= 0 && o.invuln <= 0 && !['stun', 'block', 'down', 'ko', 'dodge'].includes(o.state);
 }
+const MIN_X = 90 + BODY, MAX_X = () => W - 90 - BODY;
 function tryThrow(r, o, mv) {
   if (!throwable(o)) return;
-  const tech = o.isPlayer ? (state.t - o.lastThrowIn <= tune.throw_tech || (o.state === 'throw' && attackPhase(o).p === 'startup'))
-    : (free(o) || o.state === 'throw') && rng() < o.ai.tech;
   sfx.grab();
-  if (tech) { // both shove apart, nobody hurt
-    r.slide = -r.f * 900; o.slide = r.f * 900; r.mv.c = 0.2; setState(o, 'idle'); o.mv = null;
-    sparks((r.x + o.x) / 2, FLOOR - 150, 12, 0, '#bfe9ff', 400); sfx.tech();
-    events.push({ kind: 'tech', who: o.name });
-    return;
-  }
   hitWith(r, o, 'throw', mv);
-  if (o.state !== 'ko') { o.x = r.x - r.f * 30; o.vx = -r.f * 480; o.vy = 760; o.y = 10; o.slide = 0; } // over the shoulder
+  if (o.state === 'ko') return;
+  // lifted over the shoulder and dropped behind the thrower. Back to the wall: the thrower is carried
+  // forward by the swing so there is room.
+  let land = r.x - r.f * tune.throw_land;
+  const lo = MIN_X, hi = MAX_X();
+  if (land < lo || land > hi) {
+    land = clamp(land, lo, hi);
+    const need = tune.push_apart + 10 - Math.abs(r.x - land);
+    if (need > 0) r.slide = r.f * need * 10;
+  }
+  const fly = 2 * 700 / tune.gravity;
+  o.x = r.x - r.f * 30; o.y = 10; o.vy = 700; o.vx = (land - o.x) / fly; o.slide = 0;
   r.mv.c = 0.22; // a landed throw leaves the thrower ready
 }
-function updateSpecial(r, o, ap, dt) {
-  const arm = armP(r).id, mv = r.mv;
-  if (ap.p === 'startup') { r.vx = 0; if (frand() < 0.4) sparks(r.x - r.f * 20, FLOOR - r.y - 170, 1, 0, mv.sup ? '#fff6a0' : '#7ff3ff', 200); }
-  if (ap.p === 'active') {
-    if (arm === 'hammer') {
-      if (!r.hitDone) {
-        r.hitDone = true; fx.shake = mv.sup ? 26 : 18; sfx.special();
-        fx.waves.push({ x: frontX(r) + r.f * 30, vx: r.f * 900, t: 0, life: 0.35, f: r.f });
-        sparks(frontX(r) + r.f * 40, FLOOR - 6, 18, 0, '#ffcf6a', 600); puff(frontX(r) + r.f * 40, FLOOR - 10, 5, '#4a4438', 26);
-        if (inReach(r, o, mv.reach + 80, true)) hitWith(r, o, 'special', mv);
-      }
-    } else if (arm === 'drill') {
-      r.vx = r.f * 980;
-      if (!r.hitDone && inReach(r, o, 60)) { r.hitDone = true; sfx.special(); hitWith(r, o, 'special', mv); r.vx = r.f * 200; }
-    } else if (arm === 'claw') {
-      r.vx = r.f * 380;
-      if (!r.hitDone && inReach(r, o, 60) && o.y < 30) {
-        r.hitDone = true; sfx.special(); hitWith(r, o, 'special', mv);
-        if (o.state !== 'ko') { o.x = r.x - r.f * 20; o.vx = -r.f * 520; o.vy = 820; o.y = 10; } // thrown over the shoulder
-      }
-    } else if (arm === 'cannon') {
-      if (!r.fired) { r.fired = true; r.vx = -r.f * 200; fireShot(r, true); fx.shake = 10; }
-    } else if (arm === 'shield') { // a tackle that shrugs off hits while it moves
-      r.vx = r.f * 700; r.armor = true;
-      if (!r.hitDone && inReach(r, o, 50)) { r.hitDone = true; sfx.special(); hitWith(r, o, 'special', mv); r.vx = r.f * 100; }
-    } else { // saw: a spinning advance that bites twice
-      r.vx = r.f * 360;
-      const bites = ap.k < 0.5 ? 1 : 2;
-      if ((r.bites || 0) < bites && inReach(r, o, 70)) { r.bites = bites; sfx.special(); hitWith(r, o, 'special', mv); }
-    }
-  }
-  if (ap.p !== 'active') r.armor = false;
-}
-function updateShots(dt) {
-  const { p, o } = state;
-  for (const s of state.shots) {
-    s.t += dt; s.x += s.vx * dt;
-    const tgt = s.owner === p ? o : p;
-    if (!s.dead && tgt.state !== 'ko' && Math.abs(tgt.x - s.x) < BODY + (s.big ? 30 : 16) && tgt.y < s.y + 40 && tgt.y + 200 > s.y - 40) {
-      s.dead = true;
-      if (tgt.invuln > 0) continue;
-      hitWith(s.owner, tgt, 'shot', { dmg: s.dmg, stun: s.big ? 0.5 : 0.3, block: s.big ? 0.24 : 0.16, push: s.big ? 160 : 90, h: s.y - tgt.y, kd: s.kd, fromX: s.x, sup: s.big && s.owner.mv && s.owner.mv.sup });
-      sparks(s.x, FLOOR - s.y, 14, Math.sign(s.vx), '#c8ff7a', 420);
-    }
-  }
-  // two shots that meet cancel out
-  for (const a of state.shots) for (const b of state.shots) {
-    if (a !== b && a.owner !== b.owner && !a.dead && !b.dead && Math.abs(a.x - b.x) < 30) {
-      if (a.big && !b.big) b.dead = true; else if (b.big && !a.big) a.dead = true; else { a.dead = b.dead = true; }
-      sparks((a.x + b.x) / 2, FLOOR - a.y, 16, 0, '#e8ffd0', 480); sfx.clank();
-    }
-  }
-  state.shots = state.shots.filter(s => !s.dead && s.x > -60 && s.x < W + 60);
-}
 function physics(r, dt, ko) {
-  if (r.state === 'air' || r.state === 'dive' || r.y > 0 || r.vy > 0) {
+  const airborne = r.y > 0 || r.vy > 0;
+  if (airborne) {
     r.vy -= tune.gravity * dt; r.y += r.vy * dt;
     if (r.y <= 0) {
       r.y = 0; r.vy = 0;
-      if (r.state === 'air' || r.state === 'dive') { setState(r, 'idle'); fx.shake = Math.max(fx.shake, 4); sfx.land(); puff(r.x, FLOOR - 6, 2, '#2e2f36', 14); }
+      if (r.state === 'down') { fx.shake = Math.max(fx.shake, 6); sfx.land(); puff(r.x, FLOOR - 6, 3, '#2e2f36', 16); }
     }
   }
   r.x += (r.vx + r.slide) * dt;
   r.slide *= Math.exp(-10 * dt); if (Math.abs(r.slide) < 5) r.slide = 0;
-  if (!['jab', 'heavy', 'special', 'super', 'dodge', 'dash', 'air', 'dive', 'walk', 'guard', 'stun', 'block', 'down', 'ko'].includes(r.state)) r.vx *= 0.8;
-  if (r.state === 'stun' || r.state === 'block' || r.state === 'down' || ko) r.vx *= Math.pow(0.04, dt);
-  r.x = clamp(r.x, 90 + BODY, W - 90 - BODY);
+  if (!['jab', 'straight', 'head', 'smash', 'upper', 'dodge', 'walk', 'guard', 'stun', 'block', 'down', 'ko'].includes(r.state)) r.vx *= 0.8;
+  if (r.state === 'stun' || r.state === 'block' || (r.state === 'down' && !airborne) || ko) r.vx *= Math.pow(0.04, dt);
+  r.x = clamp(r.x, MIN_X, MAX_X());
 }
-const atWall = r => r.x <= 90 + BODY + 4 || r.x >= W - 90 - BODY - 4;
+const atWall = r => r.x <= MIN_X + 4 || r.x >= MAX_X() - 4;
 function pushApart(a, b) {
   if (Math.abs(a.y - b.y) > 140) return;
   const d = b.x - a.x, min = tune.push_apart;
   if (Math.abs(d) < min) {
     const s = Math.sign(d) || 1, over = (min - Math.abs(d)) / 2;
     a.x -= s * over; b.x += s * over;
-    a.x = clamp(a.x, 90 + BODY, W - 90 - BODY); b.x = clamp(b.x, 90 + BODY, W - 90 - BODY);
+    a.x = clamp(a.x, MIN_X, MAX_X()); b.x = clamp(b.x, MIN_X, MAX_X());
     if (Math.abs(b.x - a.x) < min - 1) { // a wall: the free one gives way
-      if (a.x <= 90 + BODY + 1 || a.x >= W - 90 - BODY - 1) b.x = a.x + s * min; else a.x = b.x - s * min;
+      if (a.x <= MIN_X + 1 || a.x >= MAX_X() - 1) b.x = a.x + s * min; else a.x = b.x - s * min;
     }
   }
 }
@@ -720,11 +622,11 @@ function breakPart(r, key, quiet = false) { // quiet: the finishing hit, where K
   sparks(at[0], at[1], 22, 0, '#ffe08a', 600); sparks(at[0], at[1], 10, 0, '#8fe9ff', 360); puff(at[0], at[1], 5, '#34353c', 24);
   fx.shake = Math.max(fx.shake, 12); fx.hitstop = Math.max(fx.hitstop, 0.1); sfx.breakPart();
 }
-// Damage goes to the part the hit reaches (its height), and a broken part passes it on.
+// Damage goes to the part at the hit's height (high = head, mid = body, low = legs, throw = body);
+// a broken part passes it on.
 function routeOf(kind, mv) {
-  const h = mv.h ?? tune.guard_mid;
-  const first = mv.part === 'core' || kind === 'throw' ? 'core' : h >= 168 ? 'head' : h <= 70 ? 'legs' : 'arm';
-  return [first, ...(first === 'arm' ? ['core'] : []), 'core', 'arm', 'legs', 'head'].filter((k, i, a) => a.indexOf(k) === i);
+  const first = mv.grab ? 'core' : PART_AT[mv.lv || levelOf(mv.h ?? tune.guard_mid)];
+  return [first, 'core', 'arm', 'legs', 'head'].filter((k, i, a) => a.indexOf(k) === i);
 }
 function damageParts(def, amount, route, partMul = 1, keepOne = false) { // returns what was taken
   let left = amount, took = 0; const broke = [];
@@ -748,67 +650,55 @@ function pushback(att, def, px) {
 }
 function hitWith(att, def, kind, mv, mul = 1) {
   if (state.koT >= 0 || def.state === 'ko' || att.state === 'ko') return; // the match is decided: nothing more lands
+  if (def.invuln > 0 || def.state === 'down') return; // down, or just getting up: nothing lands
   const arm = armP(att);
-  let dmg = mv.dmg * (kind === 'shot' ? 1 : powerOf(att)) * mul;
-  const h = mv.grab ? tune.guard_mid : clamp(mv.h ?? tune.guard_mid, 0, 260);
-  const hx = (mv.fromX != null ? mv.fromX : (att.x + def.x) / 2 + att.f * 10), hy = FLOOR - def.y - h;
-  if (def.invuln > 0) return;
-  const fromSide = Math.sign((mv.fromX != null ? mv.fromX : att.x) - def.x) === def.f;
-  // a guard is a small plate held at one height: it stops only what comes in at that height
-  if (guarding(def) && fromSide && !mv.grab && def.y <= 0) {
-    if (Math.abs(h - def.gy) <= guardHalf(def)) {
-      const win = tune.perfect_window * headAb(def).perfect * (def.concept === 'guard' ? 1.5 : 1);
-      if (def.state !== 'block' && def.guardT <= win && kind !== 'shot') { // perfect guard: the attacker is left open
-        att.stun = tune.perfect_stun; setState(att, 'stun'); att.slide = -att.f * 300;
-        def.energy = Math.min(100, def.energy + tune.energy_per_hit * 1.5 * energyMul(def));
-        def.bat = Math.min(def.batMax, def.bat + tune.bat_perfect);
-        sparks(hx, hy, 16, -att.f, '#9ff3ff', 500); fx.flash = 0.25; sfx.perfect(); def.perfectT = 0.35;
-        events.push({ kind: 'perfect', who: def.name });
-        return;
-      }
-      const chip = dmg * (tune.guard_chip + arm.chip * 0.5 + (mv.sup ? 0.15 : 0)) * (def.concept === 'guard' ? 0.5 : 1) * (armP(def).guardChip || 1);
-      damageParts(def, chip / coreP(def).armor, routeOf(kind, mv), 1, true); // chip never knocks out
-      useBattery(def, dmg * tune.bat_block * batMul(def)); // holding off a hit costs battery
-      setState(def, 'block'); def.stun = mv.block; pushback(att, def, mv.push);
-      if (def.ai && rng() < def.ai.guard + 0.25) def.aiState.guardAfter = true; // and keeps blocking a string
-      if (def.ai) def.aiState.blockedAt = state.t; // it saw the hit coming: it is ready to hit back sooner
-      if (mv.heavy && att.mv) att.extra = tune.blocked_heavy_stun; // a blocked punch leaves the puncher open
-      sparks(hx, hy, 8, -att.f, '#fff1c2', 380); sfx.clank(); fx.shake = Math.max(fx.shake, 4);
-      events.push({ kind: 'block', who: def.name, move: kind });
+  let dmg = mv.dmg * powerOf(att) * mul;
+  const h = mv.h ?? tune.guard_mid;
+  const hx = (att.x + def.x) / 2 + att.f * 10, hy = FLOOR - def.y - h;
+  const fromSide = Math.sign(att.x - def.x) === def.f;
+  // a guard is a small plate held at one of three heights: it stops only what comes in at that height
+  if (guarding(def) && fromSide && !mv.grab && def.y <= 0 && Math.abs(h - def.gy) <= guardHalf(def)) {
+    const win = tune.perfect_window * headAb(def).perfect * (def.concept === 'guard' ? 1.5 : 1);
+    if (def.state !== 'block' && def.guardT <= win) { // perfect guard: the attacker is left open
+      att.stun = tune.perfect_stun; setState(att, 'stun'); att.mv = null; att.slide = -att.f * 300;
+      def.bat = Math.min(def.batMax, def.bat + tune.bat_perfect);
+      sparks(hx, hy, 16, -att.f, '#9ff3ff', 500); fx.flash = 0.25; sfx.perfect(); def.perfectT = 0.35;
+      events.push({ kind: 'perfect', who: def.name, move: kind });
       return;
     }
-  }
-  if (def.armor && kind !== 'special' && kind !== 'super' && !mv.grab) { // shield tackle: takes the hit without flinching
-    damageParts(def, dmg * 0.5 / coreP(def).armor, routeOf(kind, mv)); sparks(hx, hy, 10, att.f, '#9fd0ff', 380); sfx.clank(); pushback(att, def, 30);
-    if (def.hp <= 0.01) knockOut(def, att);
+    const chip = dmg * (tune.guard_chip + arm.chip * 0.5) * (def.concept === 'guard' ? 0.5 : 1) * (armP(def).guardChip || 1);
+    damageParts(def, chip / coreP(def).armor, ['arm', 'core', 'legs', 'head'], 1, true); // the guarding arm wears; chip never breaks or knocks out
+    useBattery(def, dmg * tune.bat_block * batMul(def)); // holding off a hit costs battery
+    setState(def, 'block'); def.stun = mv.block; pushback(att, def, mv.push);
+    if (def.ai && rng() < def.ai.guard + 0.25) def.aiState.guardAfter = true; // and keeps blocking a string
+    if (def.ai) def.aiState.blockedAt = state.t; // it saw the hit coming: it is ready to hit back sooner
+    if (mv.blocked && att.mv) att.extra = mv.blocked; // a blocked big blow leaves the attacker open
+    sparks(hx, hy, 8, -att.f, '#fff1c2', 380); sfx.clank(); fx.shake = Math.max(fx.shake, 4);
+    events.push({ kind: 'block', who: def.name, move: kind, lv: mv.lv });
     return;
   }
-  // counter hit: caught while starting or recovering from an attack
+  // counter hit: caught while starting or recovering from an attack (a strike in a throw's wind-up stops the throw)
   const dap = attackPhase(def);
   const counter = dap && (dap.p === 'startup' || dap.p === 'recover');
-  if (counter) {
-    dmg *= tune.counter_mul * (headAb(att).counter || 1) * (att.concept === 'tech' ? 1.1 : 1);
-  }
+  if (counter) dmg *= tune.counter_mul * (headAb(att).counter || 1) * (att.concept === 'tech' ? 1.1 : 1);
   dmg *= Math.pow(tune.combo_scale, def.combo); def.combo++;
-  // where it lands: high hits the head, low hits the legs, the rest the arms then the body
   const core = damageParts(def, dmg / coreP(def).armor, routeOf(kind, mv), arm.partMul * (att.concept === 'power' ? 1.15 : 1));
   def.flash = 1; def.lastHitBy = kind;
-  att.energy = Math.min(100, att.energy + tune.energy_per_hit * energyMul(att));
-  def.energy = Math.min(100, def.energy + tune.energy_per_taken * energyMul(def));
   const big = kind !== 'jab';
-  def.mv = null; def.armor = false; def.aaGuard = false;
-  if (mv.kd || (def.y > 40 && kind !== 'jab')) { // knocked down
-    setState(def, 'down'); def.stun = tune.down_time; def.vy = Math.max(def.vy, 380); def.y = Math.max(def.y, 1);
-    def.slide = att.f * (mv.push || 100) * 10 * 0.8;
+  if (dap && def.state === 'throw') events.push({ kind: 'throwstopped', who: def.name });
+  def.mv = null;
+  if (mv.kd) { // knocked down: can't be hit on the floor, and gets a moment of invulnerability on the way up
+    setState(def, 'down'); def.stun = tune.down_time * (legP(def).getup || 1); def.vx = 0;
+    if (mv.kd === 'here') { def.vy = 240; def.y = 1; def.slide = 0; } // swept: drops where it stands
+    else if (mv.kd === 'away') { def.vy = 560; def.y = 1; def.slide = 0; def.vx = att.f * mv.push * 2.2 * (1 - legP(def).stable * 0.3); } // uppercut: flies back
   } else {
     setState(def, 'stun'); def.stun = (mv.stun + (counter ? tune.counter_stun : 0)) * Math.pow(tune.combo_stun_scale, def.combo - 1); pushback(att, def, mv.push);
     if (def.ai && rng() < def.ai.guard) def.aiState.guardAfter = true; // a person covers up after getting hit
-    if (def.y > 0) def.vy = Math.max(def.vy, 200);
   }
   sparks(hx, hy, big ? 22 : 9, att.f, '#ffd27a', big ? 700 : 420);
-  if (big) { fx.hitstop = Math.max(fx.hitstop, tune.hitstop_heavy); fx.shake = Math.max(fx.shake, mv.sup ? 22 : 12); sfx.heavy(); }
+  if (big) { fx.hitstop = Math.max(fx.hitstop, tune.hitstop_heavy); fx.shake = Math.max(fx.shake, kind === 'smash' || kind === 'upper' ? 18 : 12); sfx.heavy(); }
   else { fx.shake = Math.max(fx.shake, 3); sfx.jab(); }
-  events.push({ kind: 'hit', att: att.name, def: def.name, hit: kind, dmg: Math.round(core), counter: !!counter, combo: def.combo });
+  events.push({ kind: 'hit', att: att.name, def: def.name, hit: kind, dmg: Math.round(core), part: routeOf(kind, mv)[0], counter: !!counter, combo: def.combo });
   if (def.hp <= 0.01) knockOut(def, att);
 }
 function knockOut(r, by) {
@@ -822,68 +712,59 @@ function knockOut(r, by) {
 }
 
 // ---- The computer rival ------------------------------------------------------------------
-// It reacts to what it sees after a human delay, puts its guard where the wind-up points (off by a
-// little, more for a sloppy rival), answers jumps with an anti-air, punishes moves left open, and never reads a press.
-function threatH(o) { // the height a coming attack will land at, as read off its wind-up
-  if (o.state === 'dive' || o.state === 'air') return tune.dive_h;
-  return o.mv && o.mv.h != null ? o.mv.h : tune.guard_mid;
+// It reacts to what it sees after a human delay, guards at the height the wind-up shows (a sloppy rival
+// sometimes picks the wrong height), punishes moves left open, and never reads a press.
+function threatLv(o) { return o.mv && o.mv.lv ? o.mv.lv : 'mid'; }
+function aiGuardLv(r, lv) {
+  if (rng() < (1 - r.ai.low) * 0.55) { const other = LEVELS.filter(x => x !== lv); return other[Math.floor(rng() * other.length)]; }
+  return lv;
 }
-function aiGuardAt(r, h) { return h + (rng() * 2 - 1) * (1 - r.ai.low) * 90; }
-function aiAim(r, o) { // where it aims a punch: at a weak part, around the guard, or anywhere
-  const hi = tune.punch_high - 15, mid = tune.guard_mid, lo = tune.punch_low + 22, opts = [hi, mid, lo];
-  if (!o.gone.legs && o.php.legs < o.pmax.legs * 0.4 && rng() < 0.5) return lo;
-  if (!o.gone.head && o.php.head < o.pmax.head * 0.4 && rng() < 0.5) return hi;
+const HIT_AT = { high: 'head', mid: 'straight', low: 'sweep' };
+function aiAimMove(r, o) { // which height to hit: a weak part, around the guard, or any of the three
+  if (!o.gone.legs && o.php.legs < o.pmax.legs * 0.4 && rng() < 0.5) return 'sweep';
+  if (!o.gone.head && o.php.head < o.pmax.head * 0.4 && rng() < 0.5) return 'head';
   if (guarding(o) && rng() < r.ai.low) {
-    const open = opts.filter(h => Math.abs(h - o.gy) > guardHalf(o) + 12);
-    if (open.length) return open[Math.floor(rng() * open.length)];
+    const open = LEVELS.filter(x => x !== levelOf(o.gy));
+    return HIT_AT[open[Math.floor(rng() * open.length)]];
   }
-  return opts[Math.floor(rng() * 3)] + (rng() * 2 - 1) * 18;
+  const roll = rng();
+  return roll < 0.45 ? 'straight' : roll < 0.75 ? 'head' : 'sweep';
 }
 function aiThink(r, o, dt) {
   const ai = r.ai, s = r.aiState;
-  r.want = { guard: false, walk: 0, gy: null };
+  r.want = { guard: false, walk: 0, lv: null };
   if (r.state === 'ko' || state.intro > 0) return;
   const op = attackPhase(o), gap = gapOf(r, o);
   // what it sees coming
-  let threat = null;
-  if (op && (op.p === 'startup' || op.p === 'active') && o.state !== 'shot') threat = o.state;
-  if (o.state === 'dive' || (o.state === 'air' && gap < 300 && (Math.sign(o.vx) === Math.sign(r.x - o.x) || gap < 120))) threat = 'jumpin';
-  const incoming = state.shots.find(q => q.owner === o && Math.sign(r.x - q.x) === Math.sign(q.vx) && Math.abs(r.x - q.x) < 420);
-  if (incoming && !threat) threat = 'shot';
+  const threat = op && (op.p === 'startup' || op.p === 'active') ? o.state : null;
   if (threat && s.seen !== threat) { s.seen = threat; s.notice = ai.react * (0.85 + rng() * 0.3); s.answered = false; }
-  const seenH = threat === 'shot' ? incoming.y - r.y : threat ? threatH(o) : null;
-  if (seenH != null) s.lastH = seenH;
+  if (threat && o.mv.lv) s.lastLv = o.mv.lv;
   if (!threat) { s.seen = null; s.notice = -1; }
   if (s.notice >= 0) {
     s.notice -= dt;
     if (s.notice <= 0 && !s.answered && threat) {
       s.answered = true;
-      const roll = rng(), near = gap < 260;
-      if (threat === 'jumpin') {
-        if (roll < ai.aa) s.plan = { act: 'aa' }; else if (roll < ai.aa + ai.guard) s.plan = { act: 'guard', t: 0.5, gy: aiGuardAt(r, tune.dive_h) };
-      } else if (threat === 'shot') {
-        if (roll < 0.35 + ai.dodge) s.plan = { act: 'jump' }; else if (roll < 0.6 + ai.guard * 0.4) s.plan = { act: 'guard', t: 0.5, gy: aiGuardAt(r, seenH) };
-      } else if (near) {
-        if (o.mv && o.mv.grab) { // a throw coming: step back out of it, or hit first (a strike beats a throw)
+      const roll = rng();
+      if (gap < 260) {
+        if (o.mv && o.mv.grab) { // a throw coming: step back out of it, or hit it in its wind-up
           if (roll < ai.dodge + 0.3) s.plan = { act: 'dodge' }; else if (roll < ai.dodge + 0.3 + ai.tech) s.plan = { act: 'jab' };
-        } else if (roll < ai.dodge) s.plan = { act: 'dodge' };
-        else if (roll < ai.dodge + ai.guard) s.plan = { act: 'guard', t: 0.5, gy: aiGuardAt(r, seenH) };
+        } else if (op.p === 'startup' && o.mv.a - o.st > moveData(r, 'jab').a + 0.03 && gap < moveData(r, 'jab').reach - 4 && rng() < ai.tech + 0.3) s.plan = { act: 'jab' }; // a slow wind-up seen in time: jab into it
+        else if (roll < ai.dodge) s.plan = { act: 'dodge' };
+        else if (roll < ai.dodge + ai.guard) s.plan = { act: 'guard', t: 0.5, lv: aiGuardLv(r, threatLv(o)) };
       }
     }
   }
   // the player is stuck in recovery or stun: that is the time to stop guarding and hit back
   const left = o.state === 'stun' ? o.stun : (op && op.p === 'recover' ? op.c - (o.st - op.a - op.b) : 0);
-  if (s.plan && s.plan.act === 'guard' && left > 0.06 && gap < tune.heavy_reach + 40 && free(r)) s.plan = null;
+  if (s.plan && s.plan.act === 'guard' && left > 0.06 && gap < tune.straight_reach + 40 && free(r)) s.plan = null;
   if (s.plan) {
     const pl = s.plan;
     if (pl.act === 'guard') {
-      r.want.guard = true; r.want.gy = pl.gy ?? s.coverGy ?? tune.guard_mid; pl.t -= dt;
+      r.want.guard = true; r.want.lv = pl.lv ?? s.coverLv ?? 'mid'; pl.t -= dt;
       if (pl.t <= 0) s.plan = null;
       return;
     }
-    if (pl.act === 'aa') { tryAction(r, o, 'aa'); s.plan = null; return; }
     if (pl.act === 'jab') { tryAction(r, o, 'jab'); s.plan = null; return; }
-    if (pl.act === 'jump') { tryAction(r, o, 'jumpF'); s.plan = null; return; }
     if (pl.act === 'dodge') { tryAction(r, o, 'dodge'); s.plan = null; return; }
     if (pl.act === 'throw') { // step in on a guarding opponent and grab
       pl.t -= dt;
@@ -892,35 +773,38 @@ function aiThink(r, o, dt) {
       else { tryAction(r, o, 'throw'); s.plan = null; return; }
     }
   }
-  // punish: it picks the strongest move that still lands in time.
-  if (left > 0 && free(r) && gap < tune.heavy_reach + 40) {
+  // punish: it picks the strongest move that still lands in time
+  const reach = reachOf(r);
+  if (left > 0 && free(r) && gap < tune.straight_reach + reach + 40) {
     if (!s.punish) { s.punish = true; s.punT = ai.react * (state.t - (s.blockedAt ?? -9) < 0.5 ? 0.2 : 0.6); s.punLeft = left; }
     s.punT -= dt; s.punLeft -= dt;
     if (s.punT <= 0) {
       s.punish = false;
-      const heavyA = armP(r).windup + tune.heavy_windup_add, room = s.punLeft;
-      const mv = room > heavyA + 0.02 && gap < tune.heavy_reach + 20 ? 'heavy' : room > tune.sweep_startup + 0.02 && gap < tune.sweep_reach ? 'sweep' : gap < tune.jab_reach ? 'jab' : null; // a jab still beats their next move's wind-up
-      if (mv) { tryAction(r, o, mv, aiAim(r, o)); return; }
+      const room = s.punLeft, fits = m => { const d = moveData(r, m); return room > d.a + 0.02 && gap < d.reach - 6; };
+      const big = rng() < 0.5 ? 'upper' : 'smash', aim = aiAimMove(r, o);
+      const mv = rng() < ai.big + 0.2 && fits(big) ? big : fits(aim) ? aim : fits('straight') ? 'straight' : fits('sweep') ? 'sweep' : gap < tune.jab_reach + reach ? 'jab' : null;
+      if (mv) { tryAction(r, o, mv); return; }
     } else return;
   }
   if (left > 0.25 && free(r) && gap < 280) { r.want.walk = Math.sign(o.x - r.x); return; } // step in to punish
   s.punish = false;
-  // under a string of jabs: break out with a backstep or a quick jab between them, instead of only blocking
+  // under a string of jabs: break out with a backstep or a quick hit between them, instead of only blocking
   if (s.guardAfter && free(r) && o.jabRun >= 2 && gap < 120 && rng() < ai.dodge + ai.aggro * 0.5) {
     s.guardAfter = false;
     if (rng() < 0.5 && tryAction(r, o, 'dodge')) return;
     tryAction(r, o, rng() < ai.sweep ? 'sweep' : 'jab'); return;
   }
-  if (s.guardAfter && free(r)) { s.guardAfter = false; s.plan = { act: 'guard', t: 0.3 + rng() * 0.25, gy: aiGuardAt(r, s.lastH ?? tune.guard_mid) }; return; }
+  if (s.guardAfter && free(r)) { s.guardAfter = false; s.plan = { act: 'guard', t: 0.3 + rng() * 0.25, lv: aiGuardLv(r, s.lastLv || 'mid') }; return; }
   s.next -= dt;
-  if (s.walkT > 0) { s.walkT -= dt; r.want.walk = s.walkDir; r.want.guard = s.walkDir !== r.f; }
+  if (s.walkT > 0) { s.walkT -= dt; r.want.walk = s.walkDir; r.want.guard = s.walkDir !== 0 && s.walkDir !== r.f; }
   else if (s.next > 0 && gap < 170 && r.bat > r.batMax * tune.ai_bat_reserve * 1.5) { // between decisions up close it covers up rather than stand open
-    r.want.guard = true; r.want.gy = s.coverGy;
+    r.want.guard = true; r.want.lv = s.coverLv;
   }
   if (s.next > 0) return;
-  // where it holds its guard while it waits: the chest, or where the last attack came in
-  s.coverGy = state.t - (o.lastJab ?? -9) < 1 ? tune.jab_h + (rng() * 2 - 1) * 10 // someone jabbing: cover the chest, where every jab lands
-    : rng() < ai.low && s.lastH != null ? aiGuardAt(r, s.lastH) : tune.guard_mid + (rng() * 2 - 1) * 25;
+  // where it holds its guard while it waits: mostly the body, or where the last attack came in
+  const cr = rng();
+  s.coverLv = state.t - (o.lastJab ?? -9) < 1 ? 'mid' // someone jabbing: cover the body, where every jab lands
+    : rng() < ai.low && s.lastLv ? aiGuardLv(r, s.lastLv) : cr < 0.6 ? 'mid' : cr < 0.8 ? 'high' : 'low';
   // the battery: low = save it (think slower, fewer big moves); ahead while the player runs dry = wait them out
   const myBat = r.bat / r.batMax, hisBat = o.bat / o.batMax;
   const saving = myBat < 0.3, outlast = myBat > hisBat + 0.2 && hisBat < 0.3;
@@ -932,106 +816,91 @@ function aiThink(r, o, dt) {
   if (saving && r.hp / r.hpMax > o.hp / o.hpMax + 0.1 && gap > 120) { s.walkDir = 0; s.plan = null; return; } // low but ahead: wait for the bell
   if (r.bat < r.batMax * tune.ai_bat_reserve * 1.5 && o.hp > o.hpMax * 0.15) { s.walkDir = 0; s.plan = null; return; } // nearly dry: stand still and save the rest
   const spare = a => r.bat - batCost(r, a) > r.batMax * 0.12 || o.hp < o.hpMax * 0.15; // keep a reserve unless it's the finish
-  if (guarding(o) && gap < 160 && rng() < ai.throw) { s.plan = { act: 'throw', t: 0.6 }; return; } // guard is beaten by a throw
-  if (r.energy >= 100 && gap < tune.special_reach && roll < ai.special) { tryAction(r, o, 'super'); return; }
-  if (gap > ai.keep + 150) { // far: close in, or shoot if it likes range
-    if (!saving && rng() < ai.shot && shotCount(r) === 0 && spare('shot')) { tryAction(r, o, armP(r).id === 'cannon' && rng() < 0.3 && spare('special') ? 'special' : 'shot'); return; }
-    if (roll < ai.aggro) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.3 + rng() * 0.4; if (!saving && rng() < ai.aggro * 0.25) tryAction(r, o, 'dash'); }
-    else if (roll < ai.aggro + 0.1 && !r.gone.legs && !saving) tryAction(r, o, 'jumpF');
-    else { s.walkDir = 0; s.plan = { act: 'guard', t: 0.3 }; }
+  if (guarding(o) && gap < 160 && rng() < ai.throw) { s.plan = { act: 'throw', t: 0.6 }; return; } // a guard is beaten by a throw
+  const pokeAt = tune.straight_reach + reach;
+  if (ai.keep > 100) { // a long one: stands at the edge of its reach and pokes, steps back out when crowded
+    const wall = Math.abs(r.x - (r.f > 0 ? MIN_X : MAX_X())) < 200;
+    if (gap > pokeAt + 10) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.15 + rng() * 0.15; return; }
+    if (gap > pokeAt - 40) {
+      if (rng() < ai.heavy && spare('straight')) { tryAction(r, o, rng() < 0.7 ? 'straight' : aiAimMove(r, o)); return; }
+      s.plan = { act: 'guard', t: s.next, lv: s.coverLv }; return;
+    }
+    if (!wall && rng() < 0.35) { back(); return; }
+  } else if (gap > pokeAt + 10) { // far: close in
+    if (roll < ai.aggro + 0.2) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.25 + rng() * 0.35; }
+    else { s.walkDir = 0; s.plan = { act: 'guard', t: 0.3, lv: s.coverLv }; }
     return;
   }
-  if (ai.keep > 150) { // a shooter: holds its range and shoots, backsteps out when crowded (or fights if it can't)
-    const wall = Math.abs(r.x - (r.f > 0 ? 90 : W - 90)) < 200;
-    if (gap >= ai.keep - 40) {
-      if (shotCount(r) === 0 && spare('shot') && !saving && rng() < ai.shot) { tryAction(r, o, 'shot'); return; }
-      s.plan = { act: 'guard', t: s.next }; return;
-    }
-    if (gap > tune.heavy_reach + 30) { if (!wall && rng() < 0.5) back(); else { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.2; } return; }
-    if (!wall && rng() < 0.3) { back(); return; }
-  } else if (gap > tune.heavy_reach + 30) { s.walkDir = Math.sign(o.x - r.x); s.walkT = 0.2 + rng() * 0.2; return; }
-  // close: mix it up, and never mash
-  const sp = armP(r).id;
-  const heavy = saving ? ai.heavy * 0.5 : ai.heavy;
+  // close: mix the three heights, the big blows and the throw, and never mash
+  const heavy = saving ? ai.heavy * 0.5 : ai.heavy, big = saving ? ai.big * 0.4 : ai.big;
   const sweep = ai.sweep + (!o.gone.legs && o.php.legs < o.pmax.legs * 0.5 ? 0.12 : 0); // finish off weak legs
-  if (!saving && roll < ai.special * 0.35 && (sp !== 'claw' || gap < 50) && spare('special') && !r.gone.arm) { tryAction(r, o, 'special'); return; }
   // against someone who keeps jabbing, a slow wind-up just eats the next jab: answer fast or cover
   if (state.t - (o.lastJab ?? -9) < 0.7 && o.jabRun >= 1) {
     if (roll < 0.15 + ai.aggro * 0.15) { tryAction(r, o, 'jab'); return; }
-    if (roll < 0.85) { s.plan = { act: 'guard', t: 0.25 + rng() * 0.2, gy: tune.jab_h + (rng() * 2 - 1) * 10 }; return; }
+    if (roll < 0.85) { s.plan = { act: 'guard', t: 0.25 + rng() * 0.2, lv: 'mid' }; return; }
     back(); return;
   }
-  if (roll < heavy && spare('heavy')) tryAction(r, o, 'heavy', aiAim(r, o));
-  else if (roll < heavy + sweep) tryAction(r, o, 'sweep');
-  else if (roll < heavy + sweep + 0.3 * ai.aggro && s.jabs < 2) { tryAction(r, o, 'jab'); s.jabs++; return; }
-  else if (roll < 0.86) s.plan = { act: 'guard', t: Math.max(s.next, 0.3 + rng() * 0.4), gy: s.coverGy };
+  if (roll < big && spare('smash')) tryAction(r, o, rng() < 0.5 ? 'smash' : 'upper');
+  else if (roll < big + heavy && spare('straight')) tryAction(r, o, aiAimMove(r, o));
+  else if (roll < big + heavy + sweep) tryAction(r, o, 'sweep');
+  else if (roll < big + heavy + sweep + 0.3 * ai.aggro && s.jabs < 2) { tryAction(r, o, 'jab'); s.jabs++; return; }
+  else if (roll < 0.86) s.plan = { act: 'guard', t: Math.max(s.next, 0.3 + rng() * 0.4), lv: s.coverLv };
   else back();
   s.jabs = 0;
 }
 
 // ---- The player's controls ---------------------------------------------------------------
-// The punch's height comes from the flick's angle toward the rival: straight = chest, steeper up = higher,
-// steeper down = lower, smoothly in between (not in steps).
-function punchHeight(ang) { // ang: degrees above the line to the rival
-  const k = clamp(ang / tune.punch_angle, -1, 1), mid = tune.guard_mid;
-  return k >= 0 ? mid + k * (tune.punch_high - mid) : mid + k * (mid - tune.punch_low);
+// A finished stroke (screen directions, in order) -> a move. "T" = toward the rival, "A" = away.
+function relTokens(dirs, toward) {
+  return dirs.map(d => {
+    const h = d.includes('R') ? 1 : d.includes('L') ? -1 : 0;
+    return (d.includes('U') ? 'U' : d.includes('D') ? 'D' : '') + (h === 0 ? '' : h === toward ? 'T' : 'A');
+  });
+}
+function strokeMove(dirs, toward) {
+  const tk = relTokens(dirs, toward);
+  if (!tk.length) return null;
+  const up = t => t.includes('U'), dn = t => t.includes('D'), tw = t => t.includes('T'), aw = t => t.includes('A');
+  const first = tk[0], last = tk[tk.length - 1];
+  if (tk.length === 1) return { T: 'straight', A: 'dodge', UA: 'dodge', DA: 'dodge', UT: 'head', DT: 'sweep' }[first] || null;
+  const lastV = [...tk].reverse().find(t => up(t) || dn(t));
+  const iT = tk.findIndex(tw);
+  if (up(first) && iT >= 0 && aw(last) && tk.slice(iT + 1).some(aw)) return 'throw'; // 上→相手へ→うしろ
+  if (up(first) && dn(lastV)) return 'smash';       // 上→下
+  if (dn(first) && up(lastV)) return 'upper';       // 下→上
+  if (up(first) && tw(last)) return 'head';         // 上→相手へ
+  if (dn(first) && tw(last)) return 'sweep';        // 下→相手へ
+  if (!up(first) && !dn(first)) return tw(first) && !aw(last) ? 'straight' : aw(first) && !tw(last) ? 'dodge' : null;
+  return null;
 }
 function playerControl(p, o) {
   const toward = Math.sign(o.x - p.x) || p.f;
-  const st = leftStick();
-  let walk = 0, guard = false, gy = null;
-  if (st.on) { // pull away and keep it there = guard; the finger's height then moves the guard
-    const t = st.t;
-    if (st.hx === -toward) t.guard = true; else if (st.hx === toward) t.guard = false;
-    if (t.guard) { guard = true; gy = tune.guard_mid - (t.y - t.y0) * tune.guard_aim_k; }
-    else walk = st.hx;
+  let walk = 0, guard = false, lv = null;
+  const t = stickTouch();
+  if (t) { // drag toward and hold = walk; pull away and hold = guard, the finger's height picks high, mid or low
+    const hx = stickDir(t);
+    if (hx === -toward && !t.guard) { t.guard = true; t.gy0 = t.y; }
+    else if (hx === toward) t.guard = false;
+    if (t.guard) { guard = true; const dy = t.y - t.gy0; lv = dy < -tune.guard_step ? 'high' : dy > tune.guard_step ? 'low' : 'mid'; }
+    else walk = hx;
   }
   const keyAway = (toward > 0 ? down.has('ArrowLeft') : down.has('ArrowRight')) || down.has('ShiftLeft') || down.has('KeyG');
   const keyToward = toward > 0 ? down.has('ArrowRight') : down.has('ArrowLeft');
-  if (keyAway) { // keys: hold back to guard, ↑ ↓ move it
-    if (!p.keyGuard) { p.keyGuard = true; p.kgy = tune.guard_mid; }
-    if (down.has('ArrowUp')) p.kgy += tune.guard_speed * 0.45 * STEP;
-    if (down.has('ArrowDown')) p.kgy -= tune.guard_speed * 0.45 * STEP;
-    p.kgy = clamp(p.kgy, tune.guard_min, tune.guard_max);
-    guard = true; gy = p.kgy; walk = 0;
-  } else { p.keyGuard = false; if (keyToward) walk = toward; }
-  p.want = { guard, walk, gy };
-  const act = (a, aim) => {
-    if (a === 'throw') p.lastThrowIn = state.t; // pressing throw while being grabbed breaks free
-    queue(p, a, aim); events.push({ kind: 'input', a, aim });
-  };
+  if (keyAway) { guard = true; walk = 0; lv = down.has('ArrowUp') ? 'high' : down.has('ArrowDown') ? 'low' : 'mid'; } // keys: hold back to guard, ↑ ↓ for its height
+  else if (keyToward) walk = toward;
+  p.want = { guard, walk, lv };
+  const act = a => { queue(p, a); events.push({ kind: 'input', a }); };
   if (pressed('KeyZ') || pressed('Space') || pressed('KeyJ')) act('jab');
-  if (pressed('KeyX') || pressed('KeyK')) act('heavy', tune.guard_mid);
-  if (pressed('KeyE')) act('heavy', tune.punch_high - 15);
-  if (pressed('KeyR')) act('heavy', tune.punch_low + 22); // (F is the test freeze key)
-  if (pressed('KeyC')) act('dodge');
-  if (pressed('KeyA')) act('shot');
-  if (pressed('KeyD')) act('throw');
+  if (pressed('KeyX') || pressed('KeyK')) act('straight');
+  if (pressed('KeyE')) act('head');
   if (pressed('KeyS')) act('sweep');
-  if (pressed('KeyQ')) act('aa');
-  if (pressed('ArrowUp') && !keyAway) act(walk === toward ? 'jumpF' : 'jump');
-  if (pressed('KeyV')) act('special');
-  if (pressed('KeyB')) act('super');
+  if (pressed('KeyR')) act('smash'); // (F is the test freeze key)
+  if (pressed('KeyQ')) act('upper');
+  if (pressed('KeyD')) act('throw');
+  if (pressed('KeyC')) act('dodge');
   for (const g of gestures) {
-    if (g.side === 'L') {
-      const d = g.dir === 'right' ? 1 : g.dir === 'left' ? -1 : 0;
-      if (g.kind === 'flick' && g.dir === 'up') act(g.dx === toward ? 'jumpF' : g.dx === -toward ? 'jumpB' : 'jump');
-      else if (g.kind === 'flick' && d === -toward && g.quick) act('dodge'); // a quick flick away = backstep
-      else if (g.kind === 'double' && d === toward) act('dash');
-      continue;
-    }
     if (g.kind === 'tap') act('jab');
-    else if (g.kind === 'cmd') {
-      if (g.cmd === 'circle') act('super');
-      else if (g.dx === toward) act('special');
-      else act('shot');
-    } else if (g.kind === 'flick') {
-      const ang = Math.atan2(-g.vy, g.vx * toward) * 180 / Math.PI; // 0 = straight at the rival, + = up
-      if (Math.abs(ang) <= tune.punch_angle) act('heavy', punchHeight(ang));
-      else if (ang > 0 && ang < 130) act('aa');
-      else if (ang < 0 && ang > -130) act('sweep');
-      else act('throw');
-    }
+    else if (g.kind === 'stroke') { const m = strokeMove(g.dirs, toward); if (m) act(m); }
   }
 }
 
@@ -1227,18 +1096,6 @@ function drawWeaponMore(id, col, spin, open) { // cannon, shield
     ctx.restore();
   }
 }
-function drawShots() {
-  for (const s of state.shots) {
-    const x = s.x, y = FLOOR - s.y, r = s.big ? 26 : 13, d = Math.sign(s.vx);
-    ctx.save();
-    const tail = ctx.createLinearGradient(x - d * r * 5, y, x, y); tail.addColorStop(0, 'rgba(150,255,120,0)'); tail.addColorStop(1, 'rgba(170,255,140,0.6)');
-    ctx.fillStyle = tail; ctx.beginPath(); ctx.moveTo(x, y - r * 0.8); ctx.lineTo(x - d * r * 5, y); ctx.lineTo(x, y + r * 0.8); ctx.fill();
-    const g = ctx.createRadialGradient(x, y, 1, x, y, r * 1.6); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#c8ff7a'); g.addColorStop(1, 'rgba(90,220,120,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f6ffe8'; ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-}
 function drawLegs(id, col, t, walk, broken) {
   if (id === 'gyaku' || id === 'hover') return drawLegsMore(id, col, t, walk, broken);
   const body = broken ? shade(col.dark, -0.3) : col.dark, light = col.body;
@@ -1417,8 +1274,7 @@ function armPose(r, back) {
   const idle = [1.15 + Math.sin(r.anim * 3) * 0.05, -1.25];
   if (s === 'guard' || s === 'block') return back ? [1.0, -2.3] : reachPose(44, shoulderH(r) - r.gy / FIGHT_SC); // the front arm holds the plate
   if (s === 'stun' || s === 'ko' || s === 'down') return back ? [2.4, 0.4] : [2.2, 0.6];
-  if (s === 'dodge' || s === 'dash') return [1.7, -1.4];
-  if (s === 'air' || s === 'dive') return s === 'dive' ? [0.7, 0.2] : [0.4, -1.0];
+  if (s === 'dodge') return [1.7, -1.4];
   if (s === 'walk') { const sw = Math.sin(r.walkCycle * 2.2) * 0.25 * (back ? -1 : 1); return [idle[0] + sw, idle[1]]; }
   if (s === 'throw' && ap) { // both hands pull back, then reach out open: you can see a grab coming
     const off = back ? 0.25 : 0, pull = [2.1 + off, -2.2], reach = [0.12 + off, -0.45];
@@ -1428,7 +1284,7 @@ function armPose(r, back) {
     return [lerp(reach[0], idle[0], ap.k), lerp(reach[1], idle[1], ap.k)];
   }
   if (!ap || back) {
-    if (back && ap && ap.p !== 'done') return [1.6, -1.6];
+    if (back && ap && ap.p !== 'done') return s === 'upper' ? [1.9, -0.7] : [1.6, -1.6];
     return idle;
   }
   const out = arm === 'hammer' || arm === 'saw' ? [0.05, 0.0] : [0.08, 0.02];
@@ -1437,38 +1293,30 @@ function armPose(r, back) {
     if (ap.p === 'active') return out;
     return [lerp(out[0], idle[0], ap.k), lerp(out[1], idle[1], ap.k)];
   }
-  if (s === 'heavy') { // pulled back with the fist already pointing where it will land, then straight out there
+  if (s === 'straight' || s === 'head') { // pulled back with the fist already pointing at its height, then straight out there
     const th = aimAngle(r, r.mv ? r.mv.h : tune.guard_mid);
-    const wind = arm === 'hammer' ? [-2.3, -0.4] : [2.55, th - 2.55], hit = arm === 'hammer' ? [th + 0.25, 0.1] : [th, 0.02];
+    const wind = [2.55, th - 2.55], hit = [th, 0.02];
     const k = Math.min(1, ap.k * 1.8);
     if (ap.p === 'startup') return [lerp(idle[0], wind[0], k), lerp(idle[1], wind[1], k)];
-    if (ap.p === 'active') return arm === 'hammer' ? [lerp(-2.3, hit[0], Math.min(1, ap.k * 2)), 0.1] : hit;
+    if (ap.p === 'active') return hit;
+    return [lerp(hit[0], idle[0], ap.k), lerp(hit[1], idle[1], ap.k)];
+  }
+  if (s === 'smash') { // raised high over the shoulder, then brought down on the rival's head
+    const th = aimAngle(r, r.mv ? r.mv.h : tune.guard_high), top = [-2.3, -0.5], hit = [th + 0.3, 0.1];
+    if (ap.p === 'startup') { const k = Math.min(1, ap.k * 1.6); return [lerp(idle[0], top[0], k), lerp(idle[1], top[1], k)]; }
+    if (ap.p === 'active') { const k = Math.min(1, ap.k * 2); return [lerp(top[0], hit[0], k), lerp(top[1], hit[1], k)]; }
+    return [lerp(hit[0], idle[0], ap.k), lerp(hit[1], idle[1], ap.k)];
+  }
+  if (s === 'upper') { // dropped low behind the hip, then driven up through the body
+    const lowP = [2.05, -0.25], hit = [-0.95, -0.55];
+    if (ap.p === 'startup') { const k = Math.min(1, ap.k * 1.6); return [lerp(idle[0], lowP[0], k), lerp(idle[1], lowP[1], k)]; }
+    if (ap.p === 'active') { const k = Math.min(1, ap.k * 2); return [lerp(1.1, hit[0], k), lerp(-0.2, hit[1], k)]; }
     return [lerp(hit[0], idle[0], ap.k), lerp(hit[1], idle[1], ap.k)];
   }
   if (s === 'sweep') {
     if (ap.p === 'startup') return [lerp(idle[0], 2.2, ap.k), -0.6];
     if (ap.p === 'active') return [1.05, 0.15];
     return [lerp(1.05, idle[0], ap.k), lerp(0.15, idle[1], ap.k)];
-  }
-  if (s === 'aa') {
-    if (ap.p === 'startup') return [lerp(idle[0], 1.8, ap.k), -2.4];
-    if (ap.p === 'active') return [lerp(0.4, -1.25, Math.min(1, ap.k * 2)), -0.35];
-    return [lerp(-1.25, idle[0], ap.k), lerp(-0.35, idle[1], ap.k)];
-  }
-  if (s === 'shot') {
-    if (ap.p === 'startup') return [lerp(idle[0], 0.2, ap.k), lerp(idle[1], -0.3, ap.k)];
-    return [0.1, 0.0];
-  }
-  if (s === 'special' || s === 'super') {
-    if (arm === 'cannon' || arm === 'shield') return ap.p === 'startup' ? [lerp(idle[0], 0.3, ap.k), -0.4] : [0.05, 0];
-    if (arm === 'hammer') {
-      if (ap.p === 'startup') return [lerp(idle[0], -2.7, ap.k), -0.3];
-      if (ap.p === 'active') return [lerp(-2.7, 1.25, Math.min(1, ap.k * 2.5)), 0.2];
-      return [1.25, 0.2];
-    }
-    if (arm === 'claw' && ap.p === 'active') return [lerp(0.1, -1.2, ap.k), -0.6];
-    if (ap.p === 'startup') return [lerp(idle[0], 1.9, ap.k), -2.0];
-    return out;
   }
   return idle;
 }
@@ -1486,7 +1334,7 @@ function drawArm(r, col, back, sx, sy) {
   ctx.fillStyle = c.accent; ctx.fillRect(10, -10, 6, 20);
   ctx.translate(42, 0);
   const ap = attackPhase(r);
-  const busy = ap && (ap.p === 'active' || r.state === 'special' || r.state === 'super');
+  const busy = ap && ap.p === 'active';
   drawWeapon(arm, c, r.anim * (busy ? 6 : 1), busy ? 1 : (guarding(r) ? 0 : 0.25));
   ctx.restore();
 }
@@ -1513,7 +1361,8 @@ function drawRobot(r, x, y, sc) {
   const dim = c => ({ body: shade(c.body, -0.42), accent: shade(c.accent, -0.55), dark: shade(c.dark, -0.3) }); // a broken-down part
   const colOf = k => r.gone[k] ? dim(col) : col;
   const low = r.state === 'sweep';
-  const squash = low ? 0.58 : 1;
+  const crouch = r.state === 'upper' && ap && ap.p === 'startup' ? 1 - 0.14 * Math.min(1, ap.k * 2) : 1; // the uppercut dips first
+  const squash = low ? 0.58 : crouch;
   const legsH = LEGS_H[b.legs] * (r.gone.legs ? 0.92 : 1) * squash;
   const [cw, ch] = CORE_WH[b.core];
   let lean = 0, bob = 0;
@@ -1522,9 +1371,9 @@ function drawRobot(r, x, y, sc) {
   if (r.state === 'ko') lean = -0.6 - Math.min(1, r.st) * 0.5;
   if (r.state === 'down') lean = -0.9 * clamp(r.stun / 0.25, 0, 1);
   if (r.state === 'dodge') lean = -0.2;
-  if (r.state === 'dash') lean = 0.14;
-  if (r.state === 'aa' && ap && ap.p !== 'startup') lean = -0.1;
-  if (ap && r.state === 'heavy') lean = ap.p === 'startup' ? -0.12 * ap.k : ap.p === 'active' ? 0.16 : 0.16 * (1 - ap.k);
+  if (ap && (r.state === 'straight' || r.state === 'head')) lean = ap.p === 'startup' ? -0.12 * ap.k : ap.p === 'active' ? 0.16 : 0.16 * (1 - ap.k);
+  if (ap && r.state === 'smash') lean = ap.p === 'startup' ? -0.16 * ap.k : ap.p === 'active' ? 0.22 : 0.22 * (1 - ap.k);
+  if (ap && r.state === 'upper') lean = ap.p === 'startup' ? 0.1 * ap.k : ap.p === 'active' ? -0.14 : -0.14 * (1 - ap.k);
   if (ap && r.state === 'jab' && ap.p === 'active') lean = 0.06;
   if (ap && r.state === 'throw') lean = ap.p === 'startup' ? (ap.k < 0.45 ? -0.08 : 0.14) : ap.p === 'active' ? 0.16 : 0.16 * (1 - ap.k);
   if (r.state === 'guard' || r.state === 'block') lean = -0.05;
@@ -1533,7 +1382,7 @@ function drawRobot(r, x, y, sc) {
   ctx.beginPath(); ctx.ellipse(x, y + 4, 70 * sc, 12 * sc, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   ctx.save(); ctx.translate(x, y - r.y); ctx.scale(sc * r.f, sc);
   ctx.save(); ctx.scale(1, squash);
-  drawLegs(b.legs, colOf('legs'), r.anim, r.state === 'walk' || r.state === 'guard' ? r.walkCycle : (r.state === 'dodge' || r.state === 'dash' ? r.st * 4 : 0), r.gone.legs);
+  drawLegs(b.legs, colOf('legs'), r.anim, r.state === 'walk' || r.state === 'guard' ? r.walkCycle : (r.state === 'dodge' ? r.st * 4 : 0), r.gone.legs);
   ctx.restore();
   ctx.translate(0, -legsH + 6 + bob); ctx.rotate(lean);
   const shF = [cw * 0.16, -ch + 22], shB = [-cw * 0.14, -ch + 18];
@@ -1545,11 +1394,6 @@ function drawRobot(r, x, y, sc) {
   ctx.save(); ctx.translate(4, -ch - 6); if (r.state === 'stun') ctx.rotate(-0.25); else if (r.gone.head) ctx.rotate(0.12);
   drawHead(b.head, colOf('head'), r.anim, r.isPlayer, r.gone.head || r.off); ctx.restore();
   drawArm(r, colOf('arm'), false, shF[0], shF[1]);
-  if ((r.state === 'special' || r.state === 'super') && ap && ap.p === 'startup') { // charge glow
-    const sup = r.state === 'super', gc = sup ? '255,236,140' : '120,240,255';
-    const g = ctx.createRadialGradient(0, -ch / 2, 4, 0, -ch / 2, sup ? 150 : 110); g.addColorStop(0, `rgba(${gc},0.5)`); g.addColorStop(1, `rgba(${gc},0)`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -ch / 2, 110, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.restore();
 }
 // The guard: a small plate held at one height in front of the robot. Only what comes in there is stopped.
@@ -1609,16 +1453,11 @@ function drawTouchFx() {
   }
   ctx.globalAlpha = 1;
   if (scene !== 'play') return;
-  // the two halves, shown faintly so the split is never a surprise
-  const fresh = state.p && state.t < 6 ? 0.5 : 0.22;
-  ctx.globalAlpha = fresh; ctx.strokeStyle = '#9fb3c8'; ctx.lineWidth = 2; ctx.setLineDash([8, 12]);
-  ctx.beginPath(); ctx.moveTo(W / 2, H - 150); ctx.lineTo(W / 2, H - 20); ctx.stroke(); ctx.setLineDash([]);
-  ctx.globalAlpha = 1;
-  for (const t of touches.values()) { // the left stick: its centre and the finger
-    if (t.side !== 'L' || t.mode === 'pending') continue;
-    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#9ff3ff'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(t.ox, t.oy, 46, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#9ff3ff'; ctx.beginPath(); ctx.arc(t.mode === 'stick' ? t.x : t.ox, t.mode === 'stick' ? t.y : t.oy, 16, 0, Math.PI * 2); ctx.fill();
+  for (const t of touches.values()) { // a steering finger: its centre and where it is
+    if (t.mode !== 'stick') continue;
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = t.guard ? '#9ff3ff' : '#bff6ef'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(t.ox, t.guard ? t.gy0 : t.oy, 46, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(t.x, t.y, 16, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 }
@@ -1656,12 +1495,8 @@ function drawBar(r, left) {
     if (fr > 0) { rrect(px, py, Math.max(6, pw * fr), 24, 4); ctx.fillStyle = fr > 0.5 ? '#3f8f6a' : fr > 0.25 ? '#a8852c' : '#9a3a2c'; ctx.fill(); }
     text(r.gone[k] ? label + ' 故障' : label, px + pw / 2, py + 12.5, 18, r.gone[k] ? '#d26a5a' : '#eef4f1', 'center', 800);
   });
-  // one row: the special gauge, then the battery (same order on both sides so it reads the same)
-  const ry = y + 82, gx = x + 46, ew = bw * 0.36;
-  text('必殺', x, ry + 11, 18, r.energy >= 100 ? '#8ff6ff' : '#8d97a0', 'left', 800);
-  rrect(gx, ry + 4, ew, 14, 4); ctx.fillStyle = '#16171b'; ctx.fill();
-  if (r.energy > 0) { rrect(gx, ry + 4, ew * Math.min(1, r.energy / 100), 14, 4); ctx.fillStyle = r.energy >= 100 ? '#8ff6ff' : '#2a9fb0'; ctx.fill(); }
-  const bx = gx + ew + 60, bwid = bw - (bx - x) - 66, bh = 22;
+  // the battery row
+  const ry = y + 82, bx = x + 54, bwid = bw - 54 - 66, bh = 22;
   const bf = clamp(r.bat / r.batMax, 0, 1), bc = bf > 0.5 ? '#6fe07e' : bf > 0.25 ? '#ffd15a' : '#ff5a3c';
   text('電池', bx - 8, ry + 11, 18, bf <= 0.25 ? '#ff9a7a' : '#c9d4cf', 'right', 800);
   rrect(bx, ry, bwid, bh, 5); ctx.fillStyle = '#121316'; ctx.fill();
@@ -1681,7 +1516,7 @@ function reset() { // a fresh league
   unlocked = new Set(SLOTS.flatMap(k => PARTS[k].filter(p => !p.locked).map(p => k + ':' + p.id)));
   playerBuild = { head: 'antenna', core: 'box', arm: 'claw', legs: 'biped', cell: 'std' };
   league = 0;
-  state = { t: 0, score: 0, gained: '', slot: 2, garageT: 0, shots: [] };
+  state = { t: 0, score: 0, gained: '', slot: 2, garageT: 0 };
   resetFx();
 }
 function startFight() {
@@ -1690,7 +1525,7 @@ function startFight() {
   const p = makeFighter({ ...playerBuild }, PLAYER_COLOR, W * 0.3, 1, 'あなた', true);
   const o = makeFighter(rv.build, rv.color, W * 0.7, -1, rv.name, false, rv.ai);
   state.p = p; state.o = o; state.intro = 1.4; state.koT = -1; state.winner = null; state.t = 0;
-  state.shots = []; state.clock = tune.round_time; state.timeUp = false; state.batOut = null;
+  state.clock = tune.round_time; state.timeUp = false; state.batOut = null;
   events.push({ kind: 'fight', rival: rv.name });
 }
 function goGarage() { scene = 'garage'; state.garageT = 0; state.warn = 0; }
@@ -1752,17 +1587,15 @@ const scenes = {
       textStroke(TITLE, 0, 0, 96, '#f3e3c0', '#0c0d10', 14); ctx.fillStyle = '#d6a83c'; ctx.fillRect(-250, 56, 500, 8);
       text('UNDERGROUND BOT LEAGUE', 0, 86, 22, '#d6a83c', 'center', 800);
       ctx.restore();
-      const cx = W / 2, cy = 296, x0 = cx - 500, x1 = cx + 20;
-      ctx.fillStyle = 'rgba(8,9,12,0.74)'; rrect(cx - 520, cy - 24, 1040, 300, 12); ctx.fill();
-      ctx.strokeStyle = '#33363d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy + 222); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx - 500, cy + 234); ctx.lineTo(cx + 500, cy + 234); ctx.stroke();
-      text('頭・胴・腕・脚に それぞれ体力  ・  こわれると 故障して弱る  ・  電池が切れたら 負け', cx, cy + 256, 18, '#d8e8a8', 'center', 800);
-      text('左がわ  うごく・まもる', x0 + 20, cy, 20, '#9ff3ff', 'left', 900);
-      text('右がわ  こうげき', x1 + 20, cy, 20, '#ffcf9a', 'left', 900);
-      const L = CONTROLS.filter(c => c[0] === '左'), R = CONTROLS.filter(c => c[0] === '右');
-      L.forEach(([, g, a], i) => { text(g, x0 + 20, cy + 34 + i * 30, 18, '#bff6ef', 'left', 700); text(a, x0 + 270, cy + 34 + i * 30, 18, '#eae4d8', 'left', 600); });
-      R.forEach(([, g, a], i) => { text(g, x1 + 20, cy + 34 + i * 30, 18, '#ffe0c0', 'left', 700); text(a, x1 + 230, cy + 34 + i * 30, 18, '#eae4d8', 'left', 600); });
-      COMMANDS.forEach(([g, a], i) => { const y = cy + 34 + (R.length + i) * 30; text(g, x1 + 20, y, 18, '#ffe27a', 'left', 800); text(a, x1 + 230, y, 18, '#ffe27a', 'left', 700); });
+      const cx = W / 2, cy = 288, x0 = cx - 500, x1 = cx + 60;
+      ctx.fillStyle = 'rgba(8,9,12,0.9)'; rrect(cx - 520, cy - 24, 1040, 312, 12); ctx.fill();
+      ctx.strokeStyle = '#33363d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx + 40, cy - 10); ctx.lineTo(cx + 40, cy + 232); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 500, cy + 246); ctx.lineTo(cx + 500, cy + 246); ctx.stroke();
+      text('上の技は頭・中は胴・下は脚に当たる  ・  ガードは同じ高さだけ止める  ・  電池が切れたら 負け', cx, cy + 268, 18, '#d8e8a8', 'center', 800);
+      text('こうげき（画面のどこでも）', x0 + 20, cy, 20, '#ffcf9a', 'left', 900);
+      text('うごく・まもる', x1 + 20, cy, 20, '#9ff3ff', 'left', 900);
+      CONTROLS.forEach(([g, a], i) => { text(g, x0 + 20, cy + 34 + i * 30, 18, '#ffe0c0', 'left', 700); text(a, x0 + 236, cy + 34 + i * 30, 18, '#eae4d8', 'left', 600); });
+      MOVES_HELP.forEach(([g, a], i) => { text(g, x1 + 20, cy + 34 + i * 30, 18, '#bff6ef', 'left', 700); text(a, x1 + 230, cy + 34 + i * 30, 18, '#eae4d8', 'left', 600); });
       const blink = Math.sin(state.t * 4) > -0.3;
       if (blink) textStroke('タップではじめる', W / 2, H - 70, 36, '#fff', '#0c0d10', 8);
       text(KEYS_LINE, W / 2, H - 26, 15, '#8d8f96', 'center', 600);
@@ -1858,7 +1691,7 @@ const scenes = {
       });
       // stat bars
       const st = buildStats(playerBuild), sy = 426;
-      const bars = [['パワー', st.power], ['速さ', st.speed], ['かたさ', st.tough], ['ため', st.charge], ['電池', st.battery]];
+      const bars = [['パワー', st.power], ['速さ', st.speed], ['かたさ', st.tough], ['リーチ', st.reach], ['電池', st.battery]];
       bars.forEach(([n, v], i) => {
         const y = sy + i * 28, bx = L.panelX + 90, bw = L.rows[0].w - 100;
         text(n, L.panelX, y, 18, '#cfc7b8', 'left', 700);
@@ -1918,7 +1751,7 @@ const scenes = {
           events.push({ kind: 'timeup', winner: state.winner.name });
         }
       } else { p.want = { guard: false, walk: 0 }; o.want = { guard: false, walk: 0 }; }
-      updateFighter(p, o, dt); updateFighter(o, p, dt); updateShots(dt);
+      updateFighter(p, o, dt); updateFighter(o, p, dt);
       if (state.koT < 0 && (p.bat <= 0 || o.bat <= 0)) { // out of power: if both, the one with more body left stands
         const loser = p.bat <= 0 && o.bat <= 0 ? (p.hp / p.hpMax < o.hp / o.hpMax ? p : o) : p.bat <= 0 ? p : o;
         batteryOut(loser, loser === p ? o : p);
@@ -1949,10 +1782,9 @@ const scenes = {
       drawArena(state.t + 3);
       for (const d of fx.debris) drawDebris(d);
       const p = state.p, o = state.o;
-      const order = p.state === 'heavy' || p.state === 'special' ? [o, p] : [p, o];
+      const order = ATTACKS.includes(p.state) && p.state !== 'jab' ? [o, p] : [p, o]; // the one swinging is drawn in front
       for (const r of order) drawRobot(r, r.x, FLOOR, FIGHT_SC);
       for (const r of order) if (guarding(r)) drawGuardPlate(r, r.x, FLOOR); // on top, so a close rival never hides it
-      drawShots();
       drawFx();
       ctx.restore();
       vignette();
