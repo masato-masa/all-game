@@ -31,7 +31,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=f76bcba"></script>
+<script src="config.js?v=8bb5690"></script>
 <script>
 'use strict';
 // ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
@@ -1366,7 +1366,9 @@ function drawHUD() {
   text(`ステージ ${run.stage + 1}`, 98, y, 30, CREAM, 'left', 900);
   // the cats of this stage, one small tank each, beaten ones faded
   const es = STAGES[run.stage].join('').replace(/[^a-gB]/g, '');
-  const n = es.length, gap = Math.min(46, 250 / Math.max(1, n)), x0 = W / 2 + 10 - (n - 1) * gap / 2;
+  // the row sits between the stage label (ends near x 256 for "ステージ 50") and the player's lives; up to 7 cats fit (2026-12-16)
+  const rowL = 268, rowR = W - 224, n = es.length;
+  const gap = Math.min(46, (rowR - rowL - 34) / Math.max(1, n - 1)), x0 = (rowL + rowR) / 2 - (n - 1) * gap / 2;
   for (let i = 0; i < n; i++) {
     ctx.globalAlpha = run.dead.has(i) ? 0.25 : 1;
     drawTank(x0 + i * gap, y, 0, 0, KINDS[es[i]].color, 34, { coat: KINDS[es[i]].coat, icon: true });
