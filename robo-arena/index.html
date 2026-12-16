@@ -42,17 +42,16 @@ const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Got
 const TITLE = 'ロボアリーナ';
 const CONTROLS = [ // [where, gesture, move]
   ['左', '相手へずらす', '歩く'],
-  ['左', 'うしろへずらす・おさえる', 'ガード（その場で）'],
-  ['左', '下へずらす', 'しゃがみガード'],
+  ['左', 'うしろへ引いたまま', 'ガード（上下で高さ）'],
+  ['左', 'うしろへはらう', 'バックステップ'],
   ['左', '上へはらう', 'ジャンプ'],
-  ['左', 'うしろへ2回はらう', 'バックステップ'],
   ['右', 'タップ', 'ジャブ'],
-  ['右', '相手へはらう', '重い一撃'],
+  ['右', '相手へはらう', 'パンチ（角度で高さ）'],
   ['右', 'うしろへはらう', '投げ（ガードをくずす）'],
-  ['右', '上 / 下へはらう', '対空 / 足払い'],
+  ['右', '真上 / 真下へはらう', '対空 / 足払い'],
 ];
 const COMMANDS = [['下→相手へ ひとふで', '必殺技'], ['下→うしろへ ひとふで', 'ショット（飛び道具）'], ['ぐるっと円', '超必殺（ゲージ満タン）']];
-const KEYS_LINE = 'パソコン: ←→ 歩く/ガード ・ ↓ しゃがみ ・ ↑ ジャンプ ・ C バック ・ Z ジャブ ・ X 重い一撃 ・ D 投げ ・ A ショット ・ S 足払い ・ Q 対空 ・ V 必殺 ・ B 超必殺 ・ M 消音';
+const KEYS_LINE = 'パソコン: ←→ 歩く/ガード（ガード中 ↑↓ で高さ） ・ ↑ ジャンプ ・ C バック ・ Z ジャブ ・ E/X/R 上/中/下パンチ ・ D 投げ ・ A ショット ・ S 足払い ・ Q 対空 ・ V 必殺 ・ B 超必殺 ・ M 消音';
 const SHELF_URL = 'https://masato-masa.github.io/all-game/';
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap';
@@ -123,15 +122,17 @@ addEventListener('blur', () => { down.clear(); if (scene === 'play') scene = 'pa
 document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'play') scene = 'pause'; });
 
 // ---- Touch: left half moves and defends, right half attacks. No on-screen buttons --------
-// Left: drag toward = walk, drag away (or hold still) = guard in place (guarding never backs away),
-//       drag down = crouch guard, two quick flicks away / toward = backstep / dash, flick up = jump.
-// Right: tap = jab, flick toward = heavy, away = throw, up = anti-air, down = sweep,
-//        one stroke down-then-toward = special, down-then-away = shot, a circle = super. Each side keeps its own finger.
+// Left: drag toward = walk, pull away and keep it there = guard in place (guarding never backs away);
+//       while guarding, the finger's height moves the guard up and down. A quick flick away = backstep,
+//       two quick flicks toward = dash, flick up = jump.
+// Right: tap = jab, flick toward = punch aimed by the flick's angle (steeper up = higher), away = throw,
+//        up = anti-air, down = sweep, one stroke down-then-toward = special, down-then-away = shot,
+//        a circle = super. Each side keeps its own finger. Nothing writes words over the fight.
 // Outside a fight both halves act the same (menus).
-const gestures = [];     // finished gestures waiting for the step: {kind:'tap'|'flick'|'cmd', side, x, y, dir, dx}
+const gestures = [];     // finished gestures waiting for the step: {kind:'tap'|'flick'|'double'|'cmd', side, x, y, dir, dx, vx, vy, quick}
 const touches = new Map(); // pointerId -> {side, x0, y0, x, y, ox, oy, t0, mode, trail}
 const touchFx = [];      // rings and streaks drawn where the fingers went
-let lastLeftFlick = null; // {dir, t}: two flicks the same way make a backstep or dash
+let lastLeftFlick = null; // {dir, t}: two flicks toward make a dash
 function toGame(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
@@ -181,11 +182,13 @@ function endTouch(e, cancelled) {
     const old = t.trail.find(q => now - q[2] <= 0.14) || t.trail[0];
     const fx = t.x - old[0], fy = t.y - old[1];
     const quick = dt < 0.32 && dist >= tune.flick_min_move;
+    if (t.guard && !quick) return; // letting go of a held guard is not a flick
     if (quick || Math.hypot(fx, fy) >= tune.flick_min_move * 1.4) {
       const vx = quick ? dx : fx, vy = quick ? dy : fy;
       const d = vy < -Math.abs(vx) * 0.6 ? 'up' : dir4(vx, vy);
       if (d === 'up') push({ kind: 'flick', dir: 'up', dx: Math.abs(vx) > Math.abs(vy) * 0.45 ? Math.sign(vx) : 0 });
-      else if (d === 'left' || d === 'right') {
+      else if (d === 'left' || d === 'right') { // one quick flick (a backstep if it's away), two make a dash if toward
+        push({ kind: 'flick', dir: d, quick: quick && dt < tune.backstep_flick });
         if (lastLeftFlick && lastLeftFlick.dir === d && now - lastLeftFlick.t < tune.double_flick) { push({ kind: 'double', dir: d }); lastLeftFlick = null; }
         else lastLeftFlick = { dir: d, t: now };
       }
@@ -199,7 +202,7 @@ function endTouch(e, cancelled) {
   let vx = dx, vy = dy;
   if (dt > 0.35) { const old = t.trail.find(q => now - q[2] <= 0.12) || t.trail[0]; vx = t.x - old[0]; vy = t.y - old[1]; }
   if (Math.hypot(vx, vy) >= tune.flick_min_move) {
-    push({ kind: 'flick', dir: dir4(vx, vy) });
+    push({ kind: 'flick', dir: dir4(vx, vy), vx, vy });
     touchFx.push({ kind: 'streak', x0: t.x - vx, y0: t.y - vy, x1: t.x, y1: t.y, t: 0 });
   } else if (dist < tune.tap_max_move) push({ kind: 'tap' });
 }
@@ -207,7 +210,7 @@ canvas.addEventListener('pointerup', e => endTouch(e, false), { passive: false }
 canvas.addEventListener('pointercancel', e => endTouch(e, true), { passive: false });
 document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 document.addEventListener('gesturestart', e => e.preventDefault());
-function updateTouchMode(t) { // the left finger becomes a stick once it moves, or a guard once held still
+function updateTouchMode(t) { // the left finger becomes a stick once it moves (held still it does nothing)
   if (t.side !== 'L') { if (Math.hypot(t.x - t.x0, t.y - t.y0) >= tune.tap_max_move) t.mode = 'move'; return; }
   const dist = Math.hypot(t.x - t.ox, t.y - t.oy);
   if (t.mode === 'pending') {
@@ -219,16 +222,13 @@ function updateTouchMode(t) { // the left finger becomes a stick once it moves, 
     if (d > max) { t.ox = t.x - ddx / d * max; t.oy = t.y - ddy / d * max; }
   }
 }
-function leftStick() { // what the left finger asks for now, in screen terms: {hx: -1|0|1, down, hold}
+function leftStick() { // what the left finger asks for now, in screen terms: {hx: -1|0|1, t: the touch}
   let t = null; for (const v of touches.values()) if (v.side === 'L') t = v;
-  if (!t) return { hx: 0, down: false, hold: false, on: false };
+  if (!t) return { hx: 0, on: false, t: null };
   for (const v of touches.values()) updateTouchMode(v);
-  if (t.mode === 'hold') return { hx: 0, down: false, hold: true, on: true };
-  if (t.mode !== 'stick') return { hx: 0, down: false, hold: false, on: true };
-  const dx = t.x - t.ox, dy = t.y - t.oy;
-  const down = dy > tune.stick_dead * 0.8 && dy > Math.abs(dx) * 0.6;
-  const hx = Math.abs(dx) >= tune.stick_dead * 0.6 ? Math.sign(dx) : 0;
-  return { hx: down ? 0 : hx, down, hold: !down && hx === 0, on: true };
+  if (t.mode !== 'stick') return { hx: 0, on: true, t };
+  const dx = t.x - t.ox;
+  return { hx: Math.abs(dx) >= tune.stick_dead * 0.6 ? Math.sign(dx) : 0, on: true, t };
 }
 
 
@@ -271,7 +271,7 @@ const sfx = {
   perfect() { tone(660, 0.1, 'triangle', 0.25); setTimeout(() => tone(990, 0.18, 'triangle', 0.25), 60); },
   whoosh() { noise(0.14, 0.18, 900, 0.4); },
   breakPart() { noise(0.4, 0.6, 300, 0.5); tone(180, 0.35, 'sawtooth', 0.25, 0.3); setTimeout(() => tone(1400, 0.2, 'square', 0.1, 0.5), 40); },
-  windup() { tone(160, 0.25, 'sawtooth', 0.08, 2.2); },
+  windup(small) { if (small) tone(240, 0.08, 'triangle', 0.05, 1.6); else tone(160, 0.25, 'sawtooth', 0.08, 2.2); },
   special() { tone(90, 0.5, 'sawtooth', 0.3, 0.5); noise(0.5, 0.5, 250, 0.4); },
   ko() { noise(0.9, 0.7, 180, 0.4); tone(70, 0.9, 'sawtooth', 0.35, 0.4); },
   ui() { tone(520, 0.05, 'square', 0.12); },
@@ -355,7 +355,7 @@ function updateFx(dt) {
 }
 
 // ---- Fighters ---------------------------------------------------------------------------
-// state: idle walk guard crouch | jab heavy sweep aa throw shot special super | dodge dash air dive | stun block down ko
+// state: idle walk guard | jab heavy sweep aa throw shot special super | dodge dash air dive | stun block down ko
 function makeFighter(build, color, x, facing, name, isPlayer, ai) {
   const con = conceptOfBuild(build), k = tune.part_hp_mul * (con === 'guard' ? 1.1 : 1) * ((ai && ai.body) || 1);
   const pmax = {}; for (const s of PART_KEYS) pmax[s] = Math.round(part(s, build[s]).hp * k);
@@ -364,8 +364,8 @@ function makeFighter(build, color, x, facing, name, isPlayer, ai) {
     build, color, name, isPlayer, ai, x, y: 0, vx: 0, vy: 0, slide: 0, f: facing, concept: con,
     hpMax: hp, hp, energy: 0, batMax: part('cell', build.cell).cap, bat: part('cell', build.cell).cap, lowWarned: false, off: false, lastThrowIn: -9,
     pmax, php: { ...pmax }, gone: { head: false, core: false, arm: false, legs: false }, // gone = broken down (it stays on)
-    state: 'idle', st: 0, hitDone: false, stun: 0, invuln: 0, dodgeCd: 0, guardT: -9, mv: null, extra: 0,
-    combo: 0, buffer: null, want: { guard: false, crouch: false, walk: 0 }, anim: 0, flash: 0, walkCycle: 0, lastHitBy: null,
+    state: 'idle', st: 0, hitDone: false, stun: 0, invuln: 0, dodgeCd: 0, guardT: -9, mv: null, extra: 0, gy: tune.guard_mid, aimH: tune.guard_mid,
+    combo: 0, buffer: null, want: { guard: false, walk: 0, gy: null }, anim: 0, flash: 0, walkCycle: 0, lastHitBy: null,
     smokeT: 0, jabRun: 0, aiState: { next: 0.6, notice: -1, plan: null, punish: false, jabs: 0 },
   };
 }
@@ -404,10 +404,7 @@ function pay(r, action) { // false (and nothing happens) when the battery can't 
   const c = batCost(r, action);
   const foe = r === state.p ? state.o : state.p;
   if (r.ai && r.bat - c < r.batMax * tune.ai_bat_reserve && foe && foe.hp > foe.hpMax * 0.15) return false; // a rival keeps a reserve
-  if (r.bat < c || r.bat <= 0) {
-    if (r.isPlayer && state.t - (r.noBatT ?? -9) > 0.8) { r.noBatT = state.t; pop(r.x, FLOOR - r.y - 300, '電池が たりない', '#ffb36a', 22); }
-    return false;
-  }
+  if (r.bat < c || r.bat <= 0) return false;
   useBattery(r, c);
   return true;
 }
@@ -415,12 +412,11 @@ function batteryTick(r, dt) { // the steady drain: standing, walking, holding a 
   if (r.state === 'ko') return;
   let rate = tune.bat_idle;
   if (r.state === 'walk') rate += tune.bat_walk * moveMul(r);
-  else if (r.state === 'guard' || r.state === 'crouch' || r.state === 'block') rate += tune.bat_guard;
+  else if (r.state === 'guard' || r.state === 'block') rate += tune.bat_guard;
   useBattery(r, rate * batMul(r) * dt);
   if (headAb(r).solar) r.bat = Math.min(r.batMax, r.bat + headAb(r).solar * dt); // the solar head trickles power in
   if (!r.lowWarned && r.bat < r.batMax * tune.bat_low) {
-    r.lowWarned = true;
-    pop(r.x, FLOOR - r.y - 320, r.isPlayer ? '電池が少ない！' : '相手の電池が少ない', r.isPlayer ? '#ffb36a' : '#bff6a0', 26);
+    r.lowWarned = true; // the pack's lights and the HUD bar turn red; a sound, no words
     if (r.isPlayer) sfx.lowBat();
     events.push({ kind: 'lowbat', who: r.name });
   }
@@ -432,37 +428,38 @@ function batteryOut(r, by) { // shut down where it stands: no parts fly, the lig
   state.koT = 0; state.winner = by; state.batOut = r;
   events.push({ kind: 'batteryout', loser: r.name });
 }
-function free(r) { return ['idle', 'walk', 'guard', 'crouch'].includes(r.state); }
-function guarding(r) { return r.state === 'guard' || r.state === 'crouch' || r.state === 'block'; }
+function free(r) { return ['idle', 'walk', 'guard'].includes(r.state); }
+function guarding(r) { return r.state === 'guard' || r.state === 'block'; }
+function guardHalf(r) { return tune.guard_half * (r.concept === 'guard' ? 1.15 : 1) * (armP(r).guardSize || 1); }
 function setState(r, s) { r.state = s; r.st = 0; r.hitDone = false; r.bites = 0; r.fired = false; }
-function queue(r, action) { r.buffer = { action, t: tune.input_buffer }; }
+function queue(r, action, aim) { r.buffer = { action, aim, t: tune.input_buffer }; }
 // Frame data for a move, read when it starts. a startup, b active, c recovery (seconds).
 function moveData(r, kind) {
   const arm = armP(r), con = r.concept, core = coreP(r);
   const pow = (con === 'power' ? 1.15 : 1) * (core.power || 1);
   if (kind === 'jab') return { a: tune.jab_startup * arm.jabStart * (con === 'speed' ? 0.85 : 1), b: tune.jab_active, c: tune.jab_recover + Math.max(0, r.jabRun - 2) * tune.jab_fatigue,
-    dmg: arm.jab, reach: tune.jab_reach + arm.reach, stun: tune.jab_stun, block: tune.jab_block, push: tune.jab_push, level: 'mid' };
-  if (kind === 'heavy') return { a: arm.windup, b: tune.heavy_active, c: tune.heavy_recover, dmg: arm.heavy * pow, reach: tune.heavy_reach + arm.reach,
-    stun: tune.heavy_stun, block: tune.heavy_block, push: tune.heavy_push, level: 'mid', heavy: true, lunge: tune.heavy_lunge * (legP(r).lunge || 1) };
+    dmg: arm.jab, reach: tune.jab_reach + arm.reach, stun: tune.jab_stun, block: tune.jab_block, push: tune.jab_push, h: tune.jab_h };
+  if (kind === 'heavy') return { a: arm.windup + tune.heavy_windup_add, b: tune.heavy_active, c: tune.heavy_recover, dmg: arm.heavy * pow, reach: tune.heavy_reach + arm.reach,
+    stun: tune.heavy_stun, block: tune.heavy_block, push: tune.heavy_push, h: r.aimH, heavy: true, lunge: tune.heavy_lunge * (legP(r).lunge || 1) };
   if (kind === 'sweep') return { a: tune.sweep_startup, b: tune.sweep_active, c: tune.sweep_recover, dmg: tune.sweep_dmg, reach: tune.sweep_reach,
-    stun: 0, block: 0.2, push: 90, level: 'low', kd: true };
+    stun: 0, block: 0.2, push: 90, h: tune.sweep_h, kd: true };
   if (kind === 'aa') return { a: tune.aa_startup, b: tune.aa_active, c: tune.aa_recover, dmg: tune.aa_dmg, reach: tune.aa_reach,
-    stun: 0.3, block: 0.16, push: 80, level: 'mid', kd: true };
+    stun: 0.3, block: 0.16, push: 80, h: tune.aa_h, kd: true };
   if (kind === 'throw') return { a: tune.throw_startup, b: tune.throw_active, c: tune.throw_recover, dmg: tune.throw_dmg, reach: tune.throw_reach,
-    stun: 0, block: 0, push: 0, level: 'throw', kd: true, part: 'core', grab: true };
-  if (kind === 'shot') return { a: tune.shot_startup * (headAb(r).shot || 1), b: 0.05, c: tune.shot_recover * (con === 'shooter' ? 0.7 : 1), level: 'mid' };
+    stun: 0, block: 0, push: 0, grab: true, kd: true, part: 'core' };
+  if (kind === 'shot') return { a: tune.shot_startup * (headAb(r).shot || 1), b: 0.05, c: tune.shot_recover * (con === 'shooter' ? 0.7 : 1) };
   const sup = kind === 'super';
   const m = { a: tune.special_windup * (con === 'tech' ? 0.85 : 1), b: tune.special_active, c: tune.special_recover,
-    dmg: tune.special_dmg * pow * (sup ? tune.super_mul : 1), reach: tune.special_reach, stun: 0.5, block: 0.24, push: 160, level: 'mid', kd: true, sup };
-  if (arm.id === 'hammer') m.level = 'low';
-  if (arm.id === 'claw') { m.level = 'throw'; m.a *= 0.6; m.part = 'core'; }
+    dmg: tune.special_dmg * pow * (sup ? tune.super_mul : 1), reach: tune.special_reach, stun: 0.5, block: 0.24, push: 160, h: tune.special_h, kd: true, sup };
+  if (arm.id === 'hammer') m.h = tune.sweep_h; // the hammer pounds the floor: a low guard stops it
+  if (arm.id === 'claw') { m.grab = true; m.a *= 0.7; m.part = 'core'; }
   if (arm.id === 'saw') { m.kd = false; m.dmg *= 0.55; }
   if (arm.id === 'cannon') { m.c *= 0.9; }
-  if (sup) m.a = Math.max(0.12, m.a * 0.8);
+  if (sup) m.a = Math.max(0.2, m.a * 0.85);
   return m;
 }
 function shotCount(r) { return state.shots.filter(s => s.owner === r).length; }
-function tryAction(r, other, action) {
+function tryAction(r, other, action, aim) {
   if (r.state === 'ko' || r.stun > 0 || r.state === 'down') return false;
   if (r.state === 'air') {
     if (action === 'jab' || action === 'heavy') { if (r.airAtk || !pay(r, 'dive')) return false; r.airAtk = true; setState(r, 'dive'); r.vx = r.f * 380; r.vy = Math.min(r.vy, 300); return true; }
@@ -472,19 +469,16 @@ function tryAction(r, other, action) {
   if (!free(r)) return false;
   if (ATTACKS.includes(action)) {
     if (action === 'shot' && shotCount(r) >= (r.concept === 'shooter' ? 2 : 1)) return false;
-    if (r.gone.arm && (action === 'special' || action === 'super')) { // a broken arm can't fire its weapon's big moves
-      if (r.isPlayer && state.t - (r.noArmT ?? -9) > 0.8) { r.noArmT = state.t; pop(r.x, FLOOR - r.y - 300, '腕が故障して 必殺が出せない', '#ffb36a', 22); }
-      return !!r.isPlayer;
-    }
-    if (action === 'super' && r.energy < 100) { if (r.isPlayer) pop(r.x, FLOOR - 300, 'ゲージが たりない', '#9fb3c8', 22); return true; }
+    if (r.gone.arm && (action === 'special' || action === 'super')) return !!r.isPlayer; // a broken arm can't fire its weapon's big moves
+    if (action === 'super' && r.energy < 100) return !!r.isPlayer;
     if (!pay(r, action)) return !!r.isPlayer; // the player's press is used up; a rival just tries something else
     if (action === 'super') {
-      r.energy = 0; fx.flash = 0.5; fx.slowmo = 0.35; pop(r.x, FLOOR - r.y - 300, '超必殺！', '#8ff6ff', 40);
+      r.energy = 0; fx.flash = 0.5; fx.slowmo = 0.35;
     }
     if (action === 'jab') { r.jabRun = state.t - (r.lastJab ?? -9) < tune.jab_chain_gap ? r.jabRun + 1 : 1; r.lastJab = state.t; } else r.jabRun = 0;
-    if (r.isPlayer && r.jabRun === 4) pop(r.x, FLOOR - r.y - 300, 'れんだで スキだらけ！', '#ffb36a', 24);
+    if (action === 'heavy') r.aimH = clamp(aim ?? tune.guard_mid, tune.punch_low, tune.punch_high);
     setState(r, action); r.mv = moveData(r, action); r.extra = 0;
-    if (action !== 'jab') sfx.windup();
+    sfx.windup(action === 'jab');
     if (action === 'super') r.invuln = r.mv.a;
     events.push({ kind: 'move', who: r.name, move: action });
     return true;
@@ -532,7 +526,7 @@ function fireShot(r, big) {
   sfx.shot(big);
 }
 function updateFighter(r, o, dt) {
-  r.st += dt; r.anim += dt; r.flash = Math.max(0, r.flash - dt * 5);
+  r.st += dt; r.anim += dt; r.flash = Math.max(0, r.flash - dt * 5); r.perfectT = Math.max(0, (r.perfectT || 0) - dt);
   r.dodgeCd = Math.max(0, r.dodgeCd - dt); r.invuln = Math.max(0, r.invuln - dt);
   if (r.buffer) { r.buffer.t -= dt; if (r.buffer.t <= 0) r.buffer = null; }
   if (r.state === 'ko') { physics(r, dt, true); return; }
@@ -558,14 +552,14 @@ function updateFighter(r, o, dt) {
     const dirTo = Math.sign(o.x - r.x) || r.f;
     if (r.state !== 'air') r.f = dirTo;
   }
-  if (r.buffer && tryAction(r, o, r.buffer.action)) r.buffer = null;
+  if (r.buffer && tryAction(r, o, r.buffer.action, r.buffer.aim)) r.buffer = null;
   const w = r.want;
+  // the guard plate slides to the height asked for (it can't jump there)
+  const gyTo = clamp(w.gy ?? r.gy, tune.guard_min, tune.guard_max);
+  r.gy += clamp(gyTo - r.gy, -tune.guard_speed * dt, tune.guard_speed * dt);
   if (free(r)) {
     const away = w.walk !== 0 && w.walk !== r.f;
-    if (w.crouch) {
-      if (r.state !== 'crouch') { setState(r, 'crouch'); r.guardT = 0; }
-      r.guardT += dt; r.vx = 0;
-    } else if (w.guard || away) { // guarding holds its ground: the backstep is the only way back
+    if (w.guard || away) { // guarding holds its ground: the backstep is the only way back
       if (r.state !== 'guard') { setState(r, 'guard'); r.guardT = 0; }
       r.guardT += dt; r.vx = 0;
     } else if (w.walk !== 0) {
@@ -609,9 +603,7 @@ function updateFighter(r, o, dt) {
   } else if (r.state === 'dive') {
     if (!r.hitDone && Math.abs(o.x - r.x) < BODY * 2 + 40 && r.y < o.y + 200 && r.y > o.y - 40) {
       r.hitDone = true;
-      if (o.aaGuard) { // an anti-air in progress beats a jump-in
-        pop(o.x, FLOOR - o.y - 260, '対空！', '#8ff6ff', 30);
-      } else { hitWith(r, o, 'dive', { dmg: tune.dive_dmg, stun: 0.36, block: 0.2, push: 60, level: 'over' }); r.vy = 500; r.vx = -r.f * 200; }
+      if (!o.aaGuard) { hitWith(r, o, 'dive', { dmg: tune.dive_dmg, stun: 0.36, block: 0.2, push: 60, h: tune.dive_h }); r.vy = 500; r.vx = -r.f * 200; } // an anti-air in progress beats a jump-in
     }
   }
   physics(r, dt);
@@ -629,7 +621,6 @@ function tryThrow(r, o, mv) {
   if (tech) { // both shove apart, nobody hurt
     r.slide = -r.f * 900; o.slide = r.f * 900; r.mv.c = 0.2; setState(o, 'idle'); o.mv = null;
     sparks((r.x + o.x) / 2, FLOOR - 150, 12, 0, '#bfe9ff', 400); sfx.tech();
-    pop((r.x + o.x) / 2, FLOOR - 300, 'なげぬけ！', '#8ff6ff', 30);
     events.push({ kind: 'tech', who: o.name });
     return;
   }
@@ -677,8 +668,8 @@ function updateShots(dt) {
     const tgt = s.owner === p ? o : p;
     if (!s.dead && tgt.state !== 'ko' && Math.abs(tgt.x - s.x) < BODY + (s.big ? 30 : 16) && tgt.y < s.y + 40 && tgt.y + 200 > s.y - 40) {
       s.dead = true;
-      if (tgt.invuln > 0) { pop(tgt.x, FLOOR - tgt.y - 250, 'かわした', '#bfe9ff', 24); continue; }
-      hitWith(s.owner, tgt, 'shot', { dmg: s.dmg, stun: s.big ? 0.5 : 0.3, block: s.big ? 0.24 : 0.16, push: s.big ? 160 : 90, level: 'mid', kd: s.kd, fromX: s.x, sup: s.big && s.owner.mv && s.owner.mv.sup });
+      if (tgt.invuln > 0) continue;
+      hitWith(s.owner, tgt, 'shot', { dmg: s.dmg, stun: s.big ? 0.5 : 0.3, block: s.big ? 0.24 : 0.16, push: s.big ? 160 : 90, h: s.y - tgt.y, kd: s.kd, fromX: s.x, sup: s.big && s.owner.mv && s.owner.mv.sup });
       sparks(s.x, FLOOR - s.y, 14, Math.sign(s.vx), '#c8ff7a', 420);
     }
   }
@@ -719,7 +710,7 @@ function pushApart(a, b) {
   }
 }
 // A part at 0 HP breaks down: it stays on the robot, sparks and smokes, and works worse from then on.
-const PART_LINE = { head: '頭が故障！ 能力が止まる', core: '胴が故障！ 電池がもれる', arm: '腕が故障！ 必殺が出せない', legs: '脚が故障！ 足がおそくなる' };
+// The HUD marks it 故障; nothing is written over the fight.
 function breakPart(r, key, quiet = false) { // quiet: the finishing hit, where K.O. says it all
   r.gone[key] = true; r.php[key] = 0;
   events.push({ kind: 'break', who: r.name, part: key });
@@ -728,11 +719,11 @@ function breakPart(r, key, quiet = false) { // quiet: the finishing hit, where K
   const at = key === 'head' ? [hx, top - 200] : key === 'legs' ? [hx, top - 40] : key === 'core' ? [hx, top - 120] : [hx + r.f * 40, top - 150];
   sparks(at[0], at[1], 22, 0, '#ffe08a', 600); sparks(at[0], at[1], 10, 0, '#8fe9ff', 360); puff(at[0], at[1], 5, '#34353c', 24);
   fx.shake = Math.max(fx.shake, 12); fx.hitstop = Math.max(fx.hitstop, 0.1); sfx.breakPart();
-  if (state.koT < 0) pop(at[0], at[1] - 50, PART_LINE[key], r.isPlayer ? '#ff8a6a' : '#ffe27a', 28);
 }
-// Damage goes to the part the hit reaches (route), and a broken part passes it on.
+// Damage goes to the part the hit reaches (its height), and a broken part passes it on.
 function routeOf(kind, mv) {
-  const first = mv.part === 'core' || kind === 'throw' ? 'core' : mv.level === 'over' ? 'head' : mv.level === 'low' ? 'legs' : 'arm';
+  const h = mv.h ?? tune.guard_mid;
+  const first = mv.part === 'core' || kind === 'throw' ? 'core' : h >= 168 ? 'head' : h <= 70 ? 'legs' : 'arm';
   return [first, ...(first === 'arm' ? ['core'] : []), 'core', 'arm', 'legs', 'head'].filter((k, i, a) => a.indexOf(k) === i);
 }
 function damageParts(def, amount, route, partMul = 1, keepOne = false) { // returns what was taken
@@ -759,37 +750,35 @@ function hitWith(att, def, kind, mv, mul = 1) {
   if (state.koT >= 0 || def.state === 'ko' || att.state === 'ko') return; // the match is decided: nothing more lands
   const arm = armP(att);
   let dmg = mv.dmg * (kind === 'shot' ? 1 : powerOf(att)) * mul;
-  const hx = (mv.fromX != null ? mv.fromX : (att.x + def.x) / 2 + att.f * 10), hy = FLOOR - def.y - (mv.level === 'low' ? 40 : 140);
-  if (def.invuln > 0) { pop(def.x, FLOOR - def.y - 250, 'かわした', '#bfe9ff', 24); return; }
+  const h = mv.grab ? tune.guard_mid : clamp(mv.h ?? tune.guard_mid, 0, 260);
+  const hx = (mv.fromX != null ? mv.fromX : (att.x + def.x) / 2 + att.f * 10), hy = FLOOR - def.y - h;
+  if (def.invuln > 0) return;
   const fromSide = Math.sign((mv.fromX != null ? mv.fromX : att.x) - def.x) === def.f;
-  const crouching = def.state === 'crouch' || (def.state === 'block' && def.blockLow);
-  const levelOk = mv.level === 'mid' || (mv.level === 'low' && crouching) || (mv.level === 'over' && !crouching);
-  if (guarding(def) && fromSide && mv.level !== 'throw' && def.y <= 0) {
-    if (levelOk) {
+  // a guard is a small plate held at one height: it stops only what comes in at that height
+  if (guarding(def) && fromSide && !mv.grab && def.y <= 0) {
+    if (Math.abs(h - def.gy) <= guardHalf(def)) {
       const win = tune.perfect_window * headAb(def).perfect * (def.concept === 'guard' ? 1.5 : 1);
       if (def.state !== 'block' && def.guardT <= win && kind !== 'shot') { // perfect guard: the attacker is left open
         att.stun = tune.perfect_stun; setState(att, 'stun'); att.slide = -att.f * 300;
         def.energy = Math.min(100, def.energy + tune.energy_per_hit * 1.5 * energyMul(def));
         def.bat = Math.min(def.batMax, def.bat + tune.bat_perfect);
-        sparks(hx, hy, 16, -att.f, '#9ff3ff', 500); fx.flash = 0.25; sfx.perfect();
-        pop(def.x, FLOOR - def.y - 260, 'みきりガード！', '#8ff6ff', 36);
+        sparks(hx, hy, 16, -att.f, '#9ff3ff', 500); fx.flash = 0.25; sfx.perfect(); def.perfectT = 0.35;
         events.push({ kind: 'perfect', who: def.name });
         return;
       }
       const chip = dmg * (tune.guard_chip + arm.chip * 0.5 + (mv.sup ? 0.15 : 0)) * (def.concept === 'guard' ? 0.5 : 1) * (armP(def).guardChip || 1);
       damageParts(def, chip / coreP(def).armor, routeOf(kind, mv), 1, true); // chip never knocks out
       useBattery(def, dmg * tune.bat_block * batMul(def)); // holding off a hit costs battery
-      const low = def.state === 'crouch' || (def.state === 'block' && def.blockLow);
-      setState(def, 'block'); def.blockLow = low; def.stun = mv.block; pushback(att, def, mv.push);
+      setState(def, 'block'); def.stun = mv.block; pushback(att, def, mv.push);
       if (def.ai && rng() < def.ai.guard + 0.25) def.aiState.guardAfter = true; // and keeps blocking a string
-      if (mv.heavy && att.mv) { att.extra = tune.blocked_heavy_stun; pop(att.x, FLOOR - att.y - 250, 'スキあり', '#ffd36a', 26); }
+      if (def.ai) def.aiState.blockedAt = state.t; // it saw the hit coming: it is ready to hit back sooner
+      if (mv.heavy && att.mv) att.extra = tune.blocked_heavy_stun; // a blocked punch leaves the puncher open
       sparks(hx, hy, 8, -att.f, '#fff1c2', 380); sfx.clank(); fx.shake = Math.max(fx.shake, 4);
       events.push({ kind: 'block', who: def.name, move: kind });
       return;
     }
-    pop(def.x, FLOOR - def.y - 290, mv.level === 'low' ? '下段！' : '中段（とび）！', '#ffb36a', 26);
   }
-  if (def.armor && kind !== 'special' && kind !== 'super' && kind !== 'throw') { // shield tackle: takes the hit without flinching
+  if (def.armor && kind !== 'special' && kind !== 'super' && !mv.grab) { // shield tackle: takes the hit without flinching
     damageParts(def, dmg * 0.5 / coreP(def).armor, routeOf(kind, mv)); sparks(hx, hy, 10, att.f, '#9fd0ff', 380); sfx.clank(); pushback(att, def, 30);
     if (def.hp <= 0.01) knockOut(def, att);
     return;
@@ -799,10 +788,9 @@ function hitWith(att, def, kind, mv, mul = 1) {
   const counter = dap && (dap.p === 'startup' || dap.p === 'recover');
   if (counter) {
     dmg *= tune.counter_mul * (headAb(att).counter || 1) * (att.concept === 'tech' ? 1.1 : 1);
-    pop(def.x, FLOOR - def.y - 300, 'カウンター！', '#ffe27a', 30);
   }
   dmg *= Math.pow(tune.combo_scale, def.combo); def.combo++;
-  // where it lands: jump attacks the head, low attacks the legs, the rest the arms then the body
+  // where it lands: high hits the head, low hits the legs, the rest the arms then the body
   const core = damageParts(def, dmg / coreP(def).armor, routeOf(kind, mv), arm.partMul * (att.concept === 'power' ? 1.15 : 1));
   def.flash = 1; def.lastHitBy = kind;
   att.energy = Math.min(100, att.energy + tune.energy_per_hit * energyMul(att));
@@ -812,7 +800,6 @@ function hitWith(att, def, kind, mv, mul = 1) {
   if (mv.kd || (def.y > 40 && kind !== 'jab')) { // knocked down
     setState(def, 'down'); def.stun = tune.down_time; def.vy = Math.max(def.vy, 380); def.y = Math.max(def.y, 1);
     def.slide = att.f * (mv.push || 100) * 10 * 0.8;
-    pop(def.x, FLOOR - def.y - 230, 'ダウン', '#f0e0c0', 22);
   } else {
     setState(def, 'stun'); def.stun = (mv.stun + (counter ? tune.counter_stun : 0)) * Math.pow(tune.combo_stun_scale, def.combo - 1); pushback(att, def, mv.push);
     if (def.ai && rng() < def.ai.guard) def.aiState.guardAfter = true; // a person covers up after getting hit
@@ -821,9 +808,7 @@ function hitWith(att, def, kind, mv, mul = 1) {
   sparks(hx, hy, big ? 22 : 9, att.f, '#ffd27a', big ? 700 : 420);
   if (big) { fx.hitstop = Math.max(fx.hitstop, tune.hitstop_heavy); fx.shake = Math.max(fx.shake, mv.sup ? 22 : 12); sfx.heavy(); }
   else { fx.shake = Math.max(fx.shake, 3); sfx.jab(); }
-  if (def.combo >= 2) pop(att.x, FLOOR - att.y - 330, `${def.combo} れんげき`, '#cfe9e6', 22);
   events.push({ kind: 'hit', att: att.name, def: def.name, hit: kind, dmg: Math.round(core), counter: !!counter, combo: def.combo });
-  if (att.isPlayer && state.tut) state.tutDid[kind === 'dive' ? 'jab' : kind] = true;
   if (def.hp <= 0.01) knockOut(def, att);
 }
 function knockOut(r, by) {
@@ -837,11 +822,26 @@ function knockOut(r, by) {
 }
 
 // ---- The computer rival ------------------------------------------------------------------
-// It reacts to what it sees after a human delay, guards high or low by reading the move, answers
-// jumps with an anti-air, punishes moves left open, and never reads a press.
+// It reacts to what it sees after a human delay, puts its guard where the wind-up points (off by a
+// little, more for a sloppy rival), answers jumps with an anti-air, punishes moves left open, and never reads a press.
+function threatH(o) { // the height a coming attack will land at, as read off its wind-up
+  if (o.state === 'dive' || o.state === 'air') return tune.dive_h;
+  return o.mv && o.mv.h != null ? o.mv.h : tune.guard_mid;
+}
+function aiGuardAt(r, h) { return h + (rng() * 2 - 1) * (1 - r.ai.low) * 90; }
+function aiAim(r, o) { // where it aims a punch: at a weak part, around the guard, or anywhere
+  const hi = tune.punch_high - 15, mid = tune.guard_mid, lo = tune.punch_low + 22, opts = [hi, mid, lo];
+  if (!o.gone.legs && o.php.legs < o.pmax.legs * 0.4 && rng() < 0.5) return lo;
+  if (!o.gone.head && o.php.head < o.pmax.head * 0.4 && rng() < 0.5) return hi;
+  if (guarding(o) && rng() < r.ai.low) {
+    const open = opts.filter(h => Math.abs(h - o.gy) > guardHalf(o) + 12);
+    if (open.length) return open[Math.floor(rng() * open.length)];
+  }
+  return opts[Math.floor(rng() * 3)] + (rng() * 2 - 1) * 18;
+}
 function aiThink(r, o, dt) {
   const ai = r.ai, s = r.aiState;
-  r.want = { guard: false, crouch: false, walk: 0 };
+  r.want = { guard: false, walk: 0, gy: null };
   if (r.state === 'ko' || state.intro > 0) return;
   const op = attackPhase(o), gap = gapOf(r, o);
   // what it sees coming
@@ -851,6 +851,8 @@ function aiThink(r, o, dt) {
   const incoming = state.shots.find(q => q.owner === o && Math.sign(r.x - q.x) === Math.sign(q.vx) && Math.abs(r.x - q.x) < 420);
   if (incoming && !threat) threat = 'shot';
   if (threat && s.seen !== threat) { s.seen = threat; s.notice = ai.react * (0.85 + rng() * 0.3); s.answered = false; }
+  const seenH = threat === 'shot' ? incoming.y - r.y : threat ? threatH(o) : null;
+  if (seenH != null) s.lastH = seenH;
   if (!threat) { s.seen = null; s.notice = -1; }
   if (s.notice >= 0) {
     s.notice -= dt;
@@ -858,25 +860,29 @@ function aiThink(r, o, dt) {
       s.answered = true;
       const roll = rng(), near = gap < 260;
       if (threat === 'jumpin') {
-        if (roll < ai.aa) s.plan = { act: 'aa' }; else if (roll < ai.aa + ai.guard) s.plan = { act: 'guard', t: 0.5 };
+        if (roll < ai.aa) s.plan = { act: 'aa' }; else if (roll < ai.aa + ai.guard) s.plan = { act: 'guard', t: 0.5, gy: aiGuardAt(r, tune.dive_h) };
       } else if (threat === 'shot') {
-        if (roll < 0.35 + ai.dodge) s.plan = { act: 'jump' }; else if (roll < 0.6 + ai.guard * 0.4) s.plan = { act: 'guard', t: 0.5 };
+        if (roll < 0.35 + ai.dodge) s.plan = { act: 'jump' }; else if (roll < 0.6 + ai.guard * 0.4) s.plan = { act: 'guard', t: 0.5, gy: aiGuardAt(r, seenH) };
       } else if (near) {
-        const low = o.mv && o.mv.level === 'low';
-        if (o.mv && o.mv.level === 'throw') { if (roll < ai.dodge + 0.3) s.plan = { act: 'dodge' }; }
-        else if (roll < ai.dodge) s.plan = { act: 'dodge' };
-        else if (roll < ai.dodge + ai.guard) s.plan = { act: (low ? rng() < ai.low : rng() > ai.low * 0.3) ? (low ? 'crouch' : 'guard') : (low ? 'guard' : 'crouch'), t: 0.5 };
+        if (o.mv && o.mv.grab) { // a throw coming: step back out of it, or hit first (a strike beats a throw)
+          if (roll < ai.dodge + 0.3) s.plan = { act: 'dodge' }; else if (roll < ai.dodge + 0.3 + ai.tech) s.plan = { act: 'jab' };
+        } else if (roll < ai.dodge) s.plan = { act: 'dodge' };
+        else if (roll < ai.dodge + ai.guard) s.plan = { act: 'guard', t: 0.5, gy: aiGuardAt(r, seenH) };
       }
     }
   }
+  // the player is stuck in recovery or stun: that is the time to stop guarding and hit back
+  const left = o.state === 'stun' ? o.stun : (op && op.p === 'recover' ? op.c - (o.st - op.a - op.b) : 0);
+  if (s.plan && s.plan.act === 'guard' && left > 0.06 && gap < tune.heavy_reach + 40 && free(r)) s.plan = null;
   if (s.plan) {
     const pl = s.plan;
-    if (pl.act === 'guard' || pl.act === 'crouch') {
-      r.want.guard = pl.act === 'guard'; r.want.crouch = pl.act === 'crouch'; pl.t -= dt;
+    if (pl.act === 'guard') {
+      r.want.guard = true; r.want.gy = pl.gy ?? s.coverGy ?? tune.guard_mid; pl.t -= dt;
       if (pl.t <= 0) s.plan = null;
       return;
     }
     if (pl.act === 'aa') { tryAction(r, o, 'aa'); s.plan = null; return; }
+    if (pl.act === 'jab') { tryAction(r, o, 'jab'); s.plan = null; return; }
     if (pl.act === 'jump') { tryAction(r, o, 'jumpF'); s.plan = null; return; }
     if (pl.act === 'dodge') { tryAction(r, o, 'dodge'); s.plan = null; return; }
     if (pl.act === 'throw') { // step in on a guarding opponent and grab
@@ -886,16 +892,15 @@ function aiThink(r, o, dt) {
       else { tryAction(r, o, 'throw'); s.plan = null; return; }
     }
   }
-  // punish: the player is stuck in recovery or stun. It picks the strongest move that still lands in time.
-  const left = o.state === 'stun' ? o.stun : (op && op.p === 'recover' ? op.c - (o.st - op.a - op.b) : 0);
+  // punish: it picks the strongest move that still lands in time.
   if (left > 0 && free(r) && gap < tune.heavy_reach + 40) {
-    if (!s.punish) { s.punish = true; s.punT = ai.react * 0.6; s.punLeft = left; }
+    if (!s.punish) { s.punish = true; s.punT = ai.react * (state.t - (s.blockedAt ?? -9) < 0.5 ? 0.2 : 0.6); s.punLeft = left; }
     s.punT -= dt; s.punLeft -= dt;
     if (s.punT <= 0) {
       s.punish = false;
-      const heavyA = armP(r).windup, room = s.punLeft;
-      const mv = room > heavyA + 0.02 && gap < tune.heavy_reach + 20 ? 'heavy' : room > tune.sweep_startup + 0.02 && gap < tune.sweep_reach ? 'sweep' : room > tune.jab_startup && gap < tune.jab_reach ? 'jab' : null;
-      if (mv) { tryAction(r, o, mv); return; }
+      const heavyA = armP(r).windup + tune.heavy_windup_add, room = s.punLeft;
+      const mv = room > heavyA + 0.02 && gap < tune.heavy_reach + 20 ? 'heavy' : room > tune.sweep_startup + 0.02 && gap < tune.sweep_reach ? 'sweep' : gap < tune.jab_reach ? 'jab' : null; // a jab still beats their next move's wind-up
+      if (mv) { tryAction(r, o, mv, aiAim(r, o)); return; }
     } else return;
   }
   if (left > 0.25 && free(r) && gap < 280) { r.want.walk = Math.sign(o.x - r.x); return; } // step in to punish
@@ -904,17 +909,18 @@ function aiThink(r, o, dt) {
   if (s.guardAfter && free(r) && o.jabRun >= 2 && gap < 120 && rng() < ai.dodge + ai.aggro * 0.5) {
     s.guardAfter = false;
     if (rng() < 0.5 && tryAction(r, o, 'dodge')) return;
-    tryAction(r, o, rng() < ai.low ? 'sweep' : 'jab'); return;
+    tryAction(r, o, rng() < ai.sweep ? 'sweep' : 'jab'); return;
   }
-  if (s.guardAfter && free(r)) { s.guardAfter = false; s.plan = { act: rng() < ai.low * 0.4 ? 'crouch' : 'guard', t: 0.3 + rng() * 0.25 }; return; }
+  if (s.guardAfter && free(r)) { s.guardAfter = false; s.plan = { act: 'guard', t: 0.3 + rng() * 0.25, gy: aiGuardAt(r, s.lastH ?? tune.guard_mid) }; return; }
   s.next -= dt;
   if (s.walkT > 0) { s.walkT -= dt; r.want.walk = s.walkDir; r.want.guard = s.walkDir !== r.f; }
   else if (s.next > 0 && gap < 170 && r.bat > r.batMax * tune.ai_bat_reserve * 1.5) { // between decisions up close it covers up rather than stand open
-    const lowNow = o.mv && o.mv.level === 'low';
-    r.want.guard = !lowNow && s.cover !== 'crouch'; r.want.crouch = lowNow ? rng() < ai.low + 0.3 : s.cover === 'crouch';
+    r.want.guard = true; r.want.gy = s.coverGy;
   }
   if (s.next > 0) return;
-  s.cover = rng() < ai.low * 0.6 ? 'crouch' : 'guard';
+  // where it holds its guard while it waits: the chest, or where the last attack came in
+  s.coverGy = state.t - (o.lastJab ?? -9) < 1 ? tune.jab_h + (rng() * 2 - 1) * 10 // someone jabbing: cover the chest, where every jab lands
+    : rng() < ai.low && s.lastH != null ? aiGuardAt(r, s.lastH) : tune.guard_mid + (rng() * 2 - 1) * 25;
   // the battery: low = save it (think slower, fewer big moves); ahead while the player runs dry = wait them out
   const myBat = r.bat / r.batMax, hisBat = o.bat / o.batMax;
   const saving = myBat < 0.3, outlast = myBat > hisBat + 0.2 && hisBat < 0.3;
@@ -949,72 +955,85 @@ function aiThink(r, o, dt) {
   const heavy = saving ? ai.heavy * 0.5 : ai.heavy;
   const sweep = ai.sweep + (!o.gone.legs && o.php.legs < o.pmax.legs * 0.5 ? 0.12 : 0); // finish off weak legs
   if (!saving && roll < ai.special * 0.35 && (sp !== 'claw' || gap < 50) && spare('special') && !r.gone.arm) { tryAction(r, o, 'special'); return; }
-  if (roll < heavy && spare('heavy')) tryAction(r, o, 'heavy');
+  // against someone who keeps jabbing, a slow wind-up just eats the next jab: answer fast or cover
+  if (state.t - (o.lastJab ?? -9) < 0.7 && o.jabRun >= 1) {
+    if (roll < 0.15 + ai.aggro * 0.15) { tryAction(r, o, 'jab'); return; }
+    if (roll < 0.85) { s.plan = { act: 'guard', t: 0.25 + rng() * 0.2, gy: tune.jab_h + (rng() * 2 - 1) * 10 }; return; }
+    back(); return;
+  }
+  if (roll < heavy && spare('heavy')) tryAction(r, o, 'heavy', aiAim(r, o));
   else if (roll < heavy + sweep) tryAction(r, o, 'sweep');
   else if (roll < heavy + sweep + 0.3 * ai.aggro && s.jabs < 2) { tryAction(r, o, 'jab'); s.jabs++; return; }
-  else if (roll < 0.86) s.plan = { act: rng() < 0.5 ? 'guard' : 'crouch', t: Math.max(s.next, 0.3 + rng() * 0.4) };
+  else if (roll < 0.86) s.plan = { act: 'guard', t: Math.max(s.next, 0.3 + rng() * 0.4), gy: s.coverGy };
   else back();
   s.jabs = 0;
 }
 
 // ---- The player's controls ---------------------------------------------------------------
+// The punch's height comes from the flick's angle toward the rival: straight = chest, steeper up = higher,
+// steeper down = lower, smoothly in between (not in steps).
+function punchHeight(ang) { // ang: degrees above the line to the rival
+  const k = clamp(ang / tune.punch_angle, -1, 1), mid = tune.guard_mid;
+  return k >= 0 ? mid + k * (tune.punch_high - mid) : mid + k * (mid - tune.punch_low);
+}
 function playerControl(p, o) {
   const toward = Math.sign(o.x - p.x) || p.f;
   const st = leftStick();
-  let walk = st.hx, guard = st.hold, crouch = st.down;
-  if (down.has('ArrowLeft')) walk = -1;
-  if (down.has('ArrowRight')) walk = 1;
-  if (down.has('ArrowDown')) crouch = true;
-  if (down.has('ShiftLeft') || down.has('KeyG')) guard = true;
-  p.want = { guard, crouch, walk };
-  const act = (a, label) => {
+  let walk = 0, guard = false, gy = null;
+  if (st.on) { // pull away and keep it there = guard; the finger's height then moves the guard
+    const t = st.t;
+    if (st.hx === -toward) t.guard = true; else if (st.hx === toward) t.guard = false;
+    if (t.guard) { guard = true; gy = tune.guard_mid - (t.y - t.y0) * tune.guard_aim_k; }
+    else walk = st.hx;
+  }
+  const keyAway = (toward > 0 ? down.has('ArrowLeft') : down.has('ArrowRight')) || down.has('ShiftLeft') || down.has('KeyG');
+  const keyToward = toward > 0 ? down.has('ArrowRight') : down.has('ArrowLeft');
+  if (keyAway) { // keys: hold back to guard, ↑ ↓ move it
+    if (!p.keyGuard) { p.keyGuard = true; p.kgy = tune.guard_mid; }
+    if (down.has('ArrowUp')) p.kgy += tune.guard_speed * 0.45 * STEP;
+    if (down.has('ArrowDown')) p.kgy -= tune.guard_speed * 0.45 * STEP;
+    p.kgy = clamp(p.kgy, tune.guard_min, tune.guard_max);
+    guard = true; gy = p.kgy; walk = 0;
+  } else { p.keyGuard = false; if (keyToward) walk = toward; }
+  p.want = { guard, walk, gy };
+  const act = (a, aim) => {
     if (a === 'throw') p.lastThrowIn = state.t; // pressing throw while being grabbed breaks free
-    queue(p, a); if (state.tut) noteTut(a); events.push({ kind: 'input', a }); if (label) actionLabel(p, label);
+    queue(p, a, aim); events.push({ kind: 'input', a, aim });
   };
   if (pressed('KeyZ') || pressed('Space') || pressed('KeyJ')) act('jab');
-  if (pressed('KeyX') || pressed('KeyK')) act('heavy');
+  if (pressed('KeyX') || pressed('KeyK')) act('heavy', tune.guard_mid);
+  if (pressed('KeyE')) act('heavy', tune.punch_high - 15);
+  if (pressed('KeyR')) act('heavy', tune.punch_low + 22); // (F is the test freeze key)
   if (pressed('KeyC')) act('dodge');
   if (pressed('KeyA')) act('shot');
-  if (pressed('KeyD')) act('throw', '投げ');
+  if (pressed('KeyD')) act('throw');
   if (pressed('KeyS')) act('sweep');
   if (pressed('KeyQ')) act('aa');
-  if (pressed('ArrowUp')) act(walk === toward ? 'jumpF' : walk === -toward ? 'jumpB' : 'jump');
+  if (pressed('ArrowUp') && !keyAway) act(walk === toward ? 'jumpF' : 'jump');
   if (pressed('KeyV')) act('special');
   if (pressed('KeyB')) act('super');
   for (const g of gestures) {
     if (g.side === 'L') {
+      const d = g.dir === 'right' ? 1 : g.dir === 'left' ? -1 : 0;
       if (g.kind === 'flick' && g.dir === 'up') act(g.dx === toward ? 'jumpF' : g.dx === -toward ? 'jumpB' : 'jump');
-      else if (g.kind === 'double') { const d = g.dir === 'right' ? 1 : -1; act(d === toward ? 'dash' : 'dodge', d === toward ? 'ダッシュ' : 'バック'); }
+      else if (g.kind === 'flick' && d === -toward && g.quick) act('dodge'); // a quick flick away = backstep
+      else if (g.kind === 'double' && d === toward) act('dash');
       continue;
     }
     if (g.kind === 'tap') act('jab');
     else if (g.kind === 'cmd') {
-      if (g.cmd === 'circle') act('super', '超必殺');
-      else if (g.dx === toward) act('special', part('arm', p.build.arm).special);
+      if (g.cmd === 'circle') act('super');
+      else if (g.dx === toward) act('special');
       else act('shot');
     } else if (g.kind === 'flick') {
-      if (g.dir === 'up') act('aa');
-      else if (g.dir === 'down') act('sweep');
-      else {
-        const d = g.dir === 'right' ? 1 : -1;
-        if (d === toward) act('heavy'); else act('throw', '投げ');
-      }
+      const ang = Math.atan2(-g.vy, g.vx * toward) * 180 / Math.PI; // 0 = straight at the rival, + = up
+      if (Math.abs(ang) <= tune.punch_angle) act('heavy', punchHeight(ang));
+      else if (ang > 0 && ang < 130) act('aa');
+      else if (ang < 0 && ang > -130) act('sweep');
+      else act('throw');
     }
   }
-  if (state.tut) { if (guard || (walk && walk !== toward)) noteTut('guard'); if (crouch) noteTut('crouch'); }
 }
-function actionLabel(p, s) { fx.pops.push({ x: p.x, y: FLOOR - p.y - 270, s, color: '#cfe9e6', size: 22, t: 0.25 }); }
-
-// ---- Tutorial: taught by doing, in the first fight ---------------------------------------
-const TUT = [
-  { key: 'jab', touch: '右がわを タップで ジャブ', keys: 'Z で ジャブ' },
-  { key: 'heavy', touch: '右がわで 相手の方へはらうと 重い一撃', keys: 'X で 重い一撃' },
-  { key: 'guard', touch: '左がわを 押したまま うしろへずらすと ガード', keys: '← → の うしろで ガード' },
-  { key: 'crouch', touch: '左がわで 下へずらすと しゃがみガード（足払いを防ぐ）', keys: '↓ で しゃがみガード' },
-  { key: 'sweep', touch: '右がわで 下へはらうと 足払い（しゃがみでしか防げない）', keys: 'S で 足払い' },
-  { key: 'throw', touch: '右がわで うしろへはらうと 投げ（ガードをくずす）', keys: 'D で 投げ（ガードをくずす）' },
-];
-function noteTut(a) { state.tutDid[a] = true; }
 
 // ---- Drawing: the arena -------------------------------------------------------------------
 let bgCache = null;
@@ -1383,15 +1402,31 @@ function drawWeapon(id, col, spin, open) {
   }
 }
 // arm angles for a pose: [upper, fore] in radians, 0 points forward, positive turns down
+const FIGHT_SC = 1.1; // robots are drawn this much bigger in a fight; hit heights are in fight pixels
+function shoulderH(r) { return LEGS_H[r.build.legs] - 6 + CORE_WH[r.build.core][1] - 22; } // local px above the floor
+function reachPose(dx, dy) { // two-joint arm (44 + 42 local px) reaching a point from the shoulder, elbow down
+  const L1 = 44, L2 = 42, d = clamp(Math.hypot(dx, dy), 24, L1 + L2 - 1), th = Math.atan2(dy, dx);
+  const al = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+  const be = Math.acos(clamp((L2 * L2 + d * d - L1 * L1) / (2 * L2 * d), -1, 1));
+  return [th + al, -(al + be)];
+}
+const aimAngle = (r, h) => Math.atan2(shoulderH(r) - h / FIGHT_SC, 130); // where a punch at height h points
 function armPose(r, back) {
   const s = r.state, arm = r.build.arm;
   const ap = attackPhase(r);
   const idle = [1.15 + Math.sin(r.anim * 3) * 0.05, -1.25];
-  if (s === 'guard' || s === 'crouch' || s === 'block') return back ? [1.0, -2.3] : [1.35, -2.55];
+  if (s === 'guard' || s === 'block') return back ? [1.0, -2.3] : reachPose(44, shoulderH(r) - r.gy / FIGHT_SC); // the front arm holds the plate
   if (s === 'stun' || s === 'ko' || s === 'down') return back ? [2.4, 0.4] : [2.2, 0.6];
   if (s === 'dodge' || s === 'dash') return [1.7, -1.4];
   if (s === 'air' || s === 'dive') return s === 'dive' ? [0.7, 0.2] : [0.4, -1.0];
   if (s === 'walk') { const sw = Math.sin(r.walkCycle * 2.2) * 0.25 * (back ? -1 : 1); return [idle[0] + sw, idle[1]]; }
+  if (s === 'throw' && ap) { // both hands pull back, then reach out open: you can see a grab coming
+    const off = back ? 0.25 : 0, pull = [2.1 + off, -2.2], reach = [0.12 + off, -0.45];
+    if (ap.p === 'startup') return ap.k < 0.45 ? [lerp(idle[0], pull[0], ap.k / 0.45), lerp(idle[1], pull[1], ap.k / 0.45)]
+      : [lerp(pull[0], reach[0], (ap.k - 0.45) / 0.55), lerp(pull[1], reach[1], (ap.k - 0.45) / 0.55)];
+    if (ap.p === 'active') return [reach[0] - 0.05, reach[1] + 0.25];
+    return [lerp(reach[0], idle[0], ap.k), lerp(reach[1], idle[1], ap.k)];
+  }
   if (!ap || back) {
     if (back && ap && ap.p !== 'done') return [1.6, -1.6];
     return idle;
@@ -1402,11 +1437,13 @@ function armPose(r, back) {
     if (ap.p === 'active') return out;
     return [lerp(out[0], idle[0], ap.k), lerp(out[1], idle[1], ap.k)];
   }
-  if (s === 'heavy') {
-    const wind = arm === 'hammer' ? [-2.3, -0.4] : [2.6, -2.2];
-    if (ap.p === 'startup') return [lerp(idle[0], wind[0], Math.min(1, ap.k * 1.6)), lerp(idle[1], wind[1], Math.min(1, ap.k * 1.6))];
-    if (ap.p === 'active') return arm === 'hammer' ? [lerp(-2.3, 0.35, Math.min(1, ap.k * 2)), 0.1] : out;
-    return [lerp(out[0], idle[0], ap.k), lerp(out[1], idle[1], ap.k)];
+  if (s === 'heavy') { // pulled back with the fist already pointing where it will land, then straight out there
+    const th = aimAngle(r, r.mv ? r.mv.h : tune.guard_mid);
+    const wind = arm === 'hammer' ? [-2.3, -0.4] : [2.55, th - 2.55], hit = arm === 'hammer' ? [th + 0.25, 0.1] : [th, 0.02];
+    const k = Math.min(1, ap.k * 1.8);
+    if (ap.p === 'startup') return [lerp(idle[0], wind[0], k), lerp(idle[1], wind[1], k)];
+    if (ap.p === 'active') return arm === 'hammer' ? [lerp(-2.3, hit[0], Math.min(1, ap.k * 2)), 0.1] : hit;
+    return [lerp(hit[0], idle[0], ap.k), lerp(hit[1], idle[1], ap.k)];
   }
   if (s === 'sweep') {
     if (ap.p === 'startup') return [lerp(idle[0], 2.2, ap.k), -0.6];
@@ -1475,7 +1512,7 @@ function drawRobot(r, x, y, sc) {
   const b = r.build, ap = attackPhase(r);
   const dim = c => ({ body: shade(c.body, -0.42), accent: shade(c.accent, -0.55), dark: shade(c.dark, -0.3) }); // a broken-down part
   const colOf = k => r.gone[k] ? dim(col) : col;
-  const low = r.state === 'crouch' || r.state === 'sweep' || (r.state === 'block' && r.blockLow);
+  const low = r.state === 'sweep';
   const squash = low ? 0.58 : 1;
   const legsH = LEGS_H[b.legs] * (r.gone.legs ? 0.92 : 1) * squash;
   const [cw, ch] = CORE_WH[b.core];
@@ -1489,6 +1526,7 @@ function drawRobot(r, x, y, sc) {
   if (r.state === 'aa' && ap && ap.p !== 'startup') lean = -0.1;
   if (ap && r.state === 'heavy') lean = ap.p === 'startup' ? -0.12 * ap.k : ap.p === 'active' ? 0.16 : 0.16 * (1 - ap.k);
   if (ap && r.state === 'jab' && ap.p === 'active') lean = 0.06;
+  if (ap && r.state === 'throw') lean = ap.p === 'startup' ? (ap.k < 0.45 ? -0.08 : 0.14) : ap.p === 'active' ? 0.16 : 0.16 * (1 - ap.k);
   if (r.state === 'guard' || r.state === 'block') lean = -0.05;
   // shadow on the floor
   ctx.save(); ctx.globalAlpha = clamp(0.55 - r.y / 600, 0.1, 0.55); ctx.fillStyle = '#000';
@@ -1512,10 +1550,19 @@ function drawRobot(r, x, y, sc) {
     const g = ctx.createRadialGradient(0, -ch / 2, 4, 0, -ch / 2, sup ? 150 : 110); g.addColorStop(0, `rgba(${gc},0.5)`); g.addColorStop(1, `rgba(${gc},0)`);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -ch / 2, 110, 0, Math.PI * 2); ctx.fill();
   }
-  if (r.state === 'guard' || r.state === 'crouch') { // a faint guard plate in front
-    ctx.globalAlpha = 0.25 + (r.guardT < tune.perfect_window * headAb(r).perfect ? 0.35 : 0);
-    ctx.strokeStyle = '#9ff3ff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(cw * 0.2, -ch * 0.6, 80, -0.9, 0.9); ctx.stroke(); ctx.globalAlpha = 1;
-  }
+  ctx.restore();
+}
+// The guard: a small plate held at one height in front of the robot. Only what comes in there is stopped.
+function drawGuardPlate(r, x, y) {
+  const half = guardHalf(r), gx = x + r.f * 66, gy = y - r.y - r.gy;
+  const fresh = r.state === 'guard' && r.guardT < tune.perfect_window * headAb(r).perfect;
+  ctx.save();
+  ctx.globalAlpha = r.state === 'block' ? 0.85 : fresh ? 0.75 : 0.5;
+  ctx.fillStyle = 'rgba(120,230,255,0.18)'; ctx.strokeStyle = '#9ff3ff'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(gx - r.f * 6, gy - half); ctx.quadraticCurveTo(gx + r.f * 16, gy, gx - r.f * 6, gy + half);
+  ctx.lineTo(gx - r.f * 14, gy + half - 4); ctx.quadraticCurveTo(gx + r.f * 6, gy, gx - r.f * 14, gy - half + 4); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  if (r.perfectT > 0) { ctx.globalAlpha = r.perfectT / 0.35; ctx.lineWidth = 8; ctx.strokeStyle = '#ffffff'; ctx.stroke(); }
   ctx.restore();
 }
 function drawDebris(d) {
@@ -1566,8 +1613,6 @@ function drawTouchFx() {
   const fresh = state.p && state.t < 6 ? 0.5 : 0.22;
   ctx.globalAlpha = fresh; ctx.strokeStyle = '#9fb3c8'; ctx.lineWidth = 2; ctx.setLineDash([8, 12]);
   ctx.beginPath(); ctx.moveTo(W / 2, H - 150); ctx.lineTo(W / 2, H - 20); ctx.stroke(); ctx.setLineDash([]);
-  text('うごく・ガード', W / 2 - 24, H - 30, 18, '#cfe0ee', 'right', 800);
-  text('こうげき', W / 2 + 24, H - 30, 18, '#ffe0c0', 'left', 800);
   ctx.globalAlpha = 1;
   for (const t of touches.values()) { // the left stick: its centre and the finger
     if (t.side !== 'L' || t.mode === 'pending') continue;
@@ -1636,7 +1681,7 @@ function reset() { // a fresh league
   unlocked = new Set(SLOTS.flatMap(k => PARTS[k].filter(p => !p.locked).map(p => k + ':' + p.id)));
   playerBuild = { head: 'antenna', core: 'box', arm: 'claw', legs: 'biped', cell: 'std' };
   league = 0;
-  state = { t: 0, score: 0, gained: '', slot: 2, garageT: 0, tutSeen: false, shots: [] };
+  state = { t: 0, score: 0, gained: '', slot: 2, garageT: 0, shots: [] };
   resetFx();
 }
 function startFight() {
@@ -1646,7 +1691,6 @@ function startFight() {
   const o = makeFighter(rv.build, rv.color, W * 0.7, -1, rv.name, false, rv.ai);
   state.p = p; state.o = o; state.intro = 1.4; state.koT = -1; state.winner = null; state.t = 0;
   state.shots = []; state.clock = tune.round_time; state.timeUp = false; state.batOut = null;
-  state.tut = !state.tutSeen && league === 0; state.tutDid = {}; state.tutI = 0;
   events.push({ kind: 'fight', rival: rv.name });
 }
 function goGarage() { scene = 'garage'; state.garageT = 0; state.warn = 0; }
@@ -1865,7 +1909,7 @@ const scenes = {
       if (state.intro > 0) { state.intro -= dt; p.want = { guard: false, walk: 0 }; updateFighter(p, o, dt); updateFighter(o, p, dt); updateFx(dt); return; }
       if (state.koT < 0) {
         playerControl(p, o); aiThink(o, p, dt);
-        if (!state.tut) { batteryTick(p, dt); batteryTick(o, dt); } // the first lesson doesn't drain
+        batteryTick(p, dt); batteryTick(o, dt);
         state.clock -= dt;
         if (state.clock <= 0) { // time: more body left wins, and the battery settles a near tie
           state.clock = 0; state.timeUp = true; state.koT = 0;
@@ -1881,10 +1925,6 @@ const scenes = {
       }
       if (p.state !== 'ko' && o.state !== 'ko') pushApart(p, o);
       updateFx(dt);
-      if (state.tut) {
-        while (state.tutI < TUT.length && state.tutDid[TUT[state.tutI].key]) state.tutI++;
-        if (state.tutI >= TUT.length) { state.tut = false; state.tutSeen = true; }
-      }
       if (state.koT >= 0) {
         state.koT += dt;
         if (state.koT > 2.2) {
@@ -1910,7 +1950,8 @@ const scenes = {
       for (const d of fx.debris) drawDebris(d);
       const p = state.p, o = state.o;
       const order = p.state === 'heavy' || p.state === 'special' ? [o, p] : [p, o];
-      for (const r of order) drawRobot(r, r.x, FLOOR, 1.1);
+      for (const r of order) drawRobot(r, r.x, FLOOR, FIGHT_SC);
+      for (const r of order) if (guarding(r)) drawGuardPlate(r, r.x, FLOOR); // on top, so a close rival never hides it
       drawShots();
       drawFx();
       ctx.restore();
@@ -1927,12 +1968,6 @@ const scenes = {
       if (state.koT >= 0 && scene === 'play') {
         const big = state.batOut ? '電池切れ' : state.timeUp ? 'TIME' : 'K.O.';
         textStroke(big, W / 2, H / 2 - 40, state.batOut ? 110 : 140, '#ffcf6a', '#2a0a05', 18);
-      }
-      if (state.tut && state.tutI < TUT.length && state.intro <= 0 && state.koT < 0 && scene === 'play') {
-        const h = TUT[state.tutI], s = lastInput === 'keys' ? h.keys : h.touch;
-        ctx.fillStyle = 'rgba(8,9,12,0.75)'; ctx.font = `800 26px ${FONT}`; const tw = ctx.measureText(s).width;
-        rrect(W / 2 - tw / 2 - 24, 146, tw + 48, 52, 12); ctx.fill(); ctx.strokeStyle = '#5fe0d2'; ctx.lineWidth = 2; ctx.stroke();
-        text(s, W / 2, 172, 26, '#e8fffb', 'center', 800);
       }
       drawTouchFx();
     },

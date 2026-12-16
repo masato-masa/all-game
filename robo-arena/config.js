@@ -1,6 +1,6 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 // Question: ボタンなしのスワイプとタップだけで格闘の読み合いが気持ちよく成り立つか
-// Date: 2026-12-13 (battery, throw: 2026-12-14)
+// Date: 2026-12-13 (battery, throw: 2026-12-14; aimed punches, height guard, wind-ups: 2026-12-16)
 // Every tuning value lives here, each with value, min, max and step. The game reads them live
 // through tune.<name> (index.html); the tweak panel, an add-on, writes them back here.
 window.CONFIG = {
@@ -11,8 +11,10 @@ window.CONFIG = {
   tap_max_time: { value: 0.3, min: 0.1, max: 0.6, step: 0.02 },     // s: a press shorter than this with little movement is a tap
   tap_max_move: { value: 22, min: 6, max: 60, step: 2 },            // px (logical): finger travel still counted as a tap
   flick_min_move: { value: 34, min: 16, max: 120, step: 2 },        // px: travel that makes a flick
-  stick_dead: { value: 26, min: 8, max: 80, step: 2 },              // px: left finger travel before it walks / crouches
-  double_flick: { value: 0.38, min: 0.15, max: 0.8, step: 0.01 },   // s: two flicks this close make a backstep or dash
+  stick_dead: { value: 26, min: 8, max: 80, step: 2 },              // px: left finger travel before it walks or guards
+  double_flick: { value: 0.38, min: 0.15, max: 0.8, step: 0.01 },   // s: two flicks toward this close make a dash
+  backstep_flick: { value: 0.3, min: 0.12, max: 0.6, step: 0.01 },  // s: a flick away released within this is a backstep (longer = guard)
+  punch_angle: { value: 60, min: 30, max: 80, step: 1 },            // deg: a right-side flick within this of straight at the rival is a punch
   input_buffer: { value: 0.2, min: 0, max: 0.5, step: 0.02 },       // s: a move pressed while busy comes out when free
 
   // ---- Movement ----
@@ -30,16 +32,30 @@ window.CONFIG = {
   round_time: { value: 99, min: 30, max: 199, step: 1 },            // count; time out: the higher HP share wins
 
   // ---- Moves: frame data in seconds (1 frame = 0.0167). stun = hit stun, block = block stun, push = pushback px ----
-  // level: mid (any guard), low (crouch guard only), over (stand guard only)
-  jab_startup: { value: 0.07, min: 0.02, max: 0.3, step: 0.01 },
+  // Every hit has a height (px above the floor). A guard stops it only if the guard is held at that height.
+  guard_half: { value: 34, min: 10, max: 120, step: 1 },            // px: half the guard plate's height (small: you must read the attack)
+  guard_mid: { value: 130, min: 40, max: 220, step: 2 },            // px: where a fresh guard sits (chest)
+  guard_min: { value: 26, min: 0, max: 120, step: 2 },              // px: lowest guard
+  guard_max: { value: 214, min: 120, max: 260, step: 2 },           // px: highest guard
+  guard_aim_k: { value: 1.25, min: 0.3, max: 3, step: 0.05 },       // guard px moved per px the left finger goes up or down
+  guard_speed: { value: 1500, min: 200, max: 3000, step: 50 },      // px/s the guard plate moves to where it's asked
+  punch_low: { value: 32, min: 10, max: 120, step: 2 },             // px: the lowest aimed punch (flick angled fully down)
+  punch_high: { value: 210, min: 140, max: 260, step: 2 },          // px: the highest aimed punch
+  jab_h: { value: 130, min: 40, max: 220, step: 2 },                // px: the jab's height
+  sweep_h: { value: 28, min: 0, max: 80, step: 2 },
+  aa_h: { value: 176, min: 100, max: 240, step: 2 },
+  dive_h: { value: 196, min: 100, max: 260, step: 2 },             // jump attack: comes in at the head
+  special_h: { value: 130, min: 40, max: 220, step: 2 },
+  jab_startup: { value: 0.12, min: 0.02, max: 0.3, step: 0.01 },
   jab_active: { value: 0.05, min: 0.02, max: 0.2, step: 0.01 },
   jab_recover: { value: 0.17, min: 0.05, max: 0.5, step: 0.01 },
   jab_reach: { value: 100, min: 60, max: 200, step: 2 },            // px past the body's front
-  jab_fatigue: { value: 0.1, min: 0, max: 0.3, step: 0.01 },      // extra recovery for each jab past the 2nd in a row
+  jab_fatigue: { value: 0.12, min: 0, max: 0.3, step: 0.01 },      // extra recovery for each jab past the 2nd in a row
   jab_chain_gap: { value: 0.55, min: 0.2, max: 1.5, step: 0.05 },  // s between jabs that still count as one string
   jab_stun: { value: 0.24, min: 0.05, max: 0.6, step: 0.01 },
-  jab_block: { value: 0.16, min: 0.02, max: 0.5, step: 0.01 },
+  jab_block: { value: 0.12, min: 0.02, max: 0.5, step: 0.01 },
   jab_push: { value: 70, min: 0, max: 200, step: 5 },               // px the defender slides; mashing walks you out of reach
+  heavy_windup_add: { value: 0.14, min: 0, max: 0.6, step: 0.01 },  // s added to the arm's wind-up: the pulled-back fist shows the aim
   heavy_active: { value: 0.1, min: 0.04, max: 0.3, step: 0.01 },
   heavy_recover: { value: 0.34, min: 0.1, max: 0.9, step: 0.02 },
   heavy_lunge: { value: 120, min: 0, max: 400, step: 5 },           // px forward during the strike
@@ -48,17 +64,17 @@ window.CONFIG = {
   heavy_block: { value: 0.18, min: 0.02, max: 0.6, step: 0.01 },
   heavy_push: { value: 150, min: 0, max: 400, step: 5 },
   blocked_heavy_stun: { value: 0.32, min: 0.0, max: 1.2, step: 0.02 }, // s added to a blocked heavy's recovery: punishable
-  sweep_startup: { value: 0.15, min: 0.04, max: 0.4, step: 0.01 },  // low, knocks down
+  sweep_startup: { value: 0.36, min: 0.04, max: 0.4, step: 0.01 },  // low, knocks down; a low guard stops it
   sweep_active: { value: 0.09, min: 0.03, max: 0.3, step: 0.01 },
   sweep_recover: { value: 0.42, min: 0.1, max: 1, step: 0.02 },
   sweep_reach: { value: 118, min: 60, max: 220, step: 2 },
   sweep_dmg: { value: 8, min: 1, max: 30, step: 1 },
-  aa_startup: { value: 0.06, min: 0.02, max: 0.3, step: 0.01 },     // anti-air: beats jump-ins, unsafe on a miss
+  aa_startup: { value: 0.12, min: 0.02, max: 0.3, step: 0.01 },     // anti-air: beats jump-ins, unsafe on a miss
   aa_active: { value: 0.13, min: 0.03, max: 0.4, step: 0.01 },
   aa_recover: { value: 0.46, min: 0.1, max: 1, step: 0.02 },
   aa_reach: { value: 84, min: 30, max: 200, step: 2 },
   aa_dmg: { value: 11, min: 1, max: 30, step: 1 },
-  throw_startup: { value: 0.1, min: 0.03, max: 0.3, step: 0.01 },   // throw: beats any guard, loses to a strike, whiff is punishable
+  throw_startup: { value: 0.36, min: 0.03, max: 0.3, step: 0.01 },   // throw: beats any guard, loses to a strike (the reach is visible), whiff is punishable
   throw_active: { value: 0.05, min: 0.02, max: 0.2, step: 0.01 },
   throw_recover: { value: 0.5, min: 0.1, max: 1.2, step: 0.02 },    // s after a whiffed throw
   throw_reach: { value: 44, min: 10, max: 120, step: 2 },           // px past the body's front: only up close
@@ -68,7 +84,7 @@ window.CONFIG = {
   shot_recover: { value: 0.36, min: 0.1, max: 1, step: 0.02 },
   shot_speed: { value: 600, min: 200, max: 1400, step: 20 },
   shot_dmg: { value: 7, min: 1, max: 30, step: 1 },
-  special_windup: { value: 0.22, min: 0.05, max: 0.8, step: 0.01 }, // arm special (down-then-toward stroke)
+  special_windup: { value: 0.34, min: 0.05, max: 0.8, step: 0.01 }, // arm special (down-then-toward stroke)
   special_active: { value: 0.22, min: 0.05, max: 0.6, step: 0.01 },
   special_recover: { value: 0.44, min: 0.1, max: 1, step: 0.02 },
   special_dmg: { value: 15, min: 5, max: 50, step: 1 },
@@ -175,7 +191,7 @@ window.PARTS = {
 };
 
 // The underground league: five rivals in order, one concept each. ai.react = seconds before it answers what it saw.
-// ai: guard / low (crouch-guard reading) / dodge / aggro / heavy / sweep / shot / aa (anti-air) / special / keep (distance it likes)
+// ai: guard / low (how well it reads the attack's height and puts its guard there) / dodge / aggro / heavy / sweep / shot / aa (anti-air) / special / keep (distance it likes)
 //     throw (grabs a guarding player up close) / tech (breaks the player's throw)
 //     body: its parts' HP x this (1 when left out): the first fight is a little softer
 window.RIVALS = [
