@@ -8,14 +8,14 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 
 | ゲーム | ジャンル | 状態 | 公開日 | 遊ぶ | リポジトリ |
 | --- | --- | --- | --- | --- | --- |
-| ねこタンク | アクション（猫タンクの鈴の撃ち合い） | 試作を公開中（絵と音は仮） | 2026-12-15 | https://masato-masa.github.io/all-game/tsumiki-tank/ | [all-game](https://github.com/masato-masa/all-game/tree/main/tsumiki-tank)（このリポジトリ内。開発は非公開の tsumiki-tank） |
-| ロボアリーナ | アクション（ロボット対戦） | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-arena/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-arena)（このリポジトリ内。開発は非公開の robo-arena） |
+| ねこタンク | アクション（猫タンクの鈴の撃ち合い） | リリース予定 | 2026-12-15 | https://masato-masa.github.io/all-game/tsumiki-tank/ | [all-game](https://github.com/masato-masa/all-game/tree/main/tsumiki-tank)（このリポジトリ内。開発は非公開の tsumiki-tank） |
+| ロボアリーナ | アクション（ロボット対戦） | リリース予定 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-arena/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-arena)（このリポジトリ内。開発は非公開の robo-arena） |
 | にゃんデバッグ | ひとりで考える論理パズル | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/nyan-debug/ | [all-game](https://github.com/masato-masa/all-game/tree/main/nyan-debug)（このリポジトリ内。開発は非公開の nyan-debug） |
 | ロボガレージ | カード・対戦・戦略 | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-garage/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-garage)（このリポジトリ内。開発は非公開の robo-garage） |
-| あつめて1024 | すべる・動かす・ならべる | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/atsumete-1024/ | [all-game](https://github.com/masato-masa/all-game/tree/main/atsumete-1024)（このリポジトリ内。開発は非公開の merge-1024） |
-| にゃんだまディフェンス（仮） | アクション（スリングショット防衛） | 試作を公開中 | 2026-12-09 | https://masato-masa.github.io/pachinko-td/ | [pachinko-td](https://github.com/masato-masa/pachinko-td) |
-| すうじクロス | ひとりで考える論理パズル | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/suji-cross/ | [all-game](https://github.com/masato-masa/all-game/tree/main/suji-cross)（このリポジトリ内。開発は非公開の suji-cross） |
-| にゃんこロジック | ひとりで考える論理パズル | 公開中（ベータ） | 2026-12-08 | https://masato-masa.github.io/nyanko-logic/ | [nyanko-logic](https://github.com/masato-masa/nyanko-logic) |
+| あつめて1024 | すべる・動かす・ならべる | リリース予定 | 2026-12-13 | https://masato-masa.github.io/all-game/atsumete-1024/ | [all-game](https://github.com/masato-masa/all-game/tree/main/atsumete-1024)（このリポジトリ内。開発は非公開の merge-1024） |
+| にゃんだまディフェンス（仮） | アクション（スリングショット防衛） | リリース予定 | 2026-12-09 | https://masato-masa.github.io/pachinko-td/ | [pachinko-td](https://github.com/masato-masa/pachinko-td) |
+| すうじクロス | ひとりで考える論理パズル | リリース予定 | 2026-12-13 | https://masato-masa.github.io/all-game/suji-cross/ | [all-game](https://github.com/masato-masa/all-game/tree/main/suji-cross)（このリポジトリ内。開発は非公開の suji-cross） |
+| にゃんこロジック | ひとりで考える論理パズル | リリース予定 | 2026-12-08 | https://masato-masa.github.io/nyanko-logic/ | [nyanko-logic](https://github.com/masato-masa/nyanko-logic) |
 | ねずみのぬけみち | すべる・動かす・ならべる | 公開中 | 2026-12-03 | https://masato-masa.github.io/nezumi-nukemichi/ | [nezumi-nukemichi](https://github.com/masato-masa/nezumi-nukemichi) |
 | ねこのいろさがし | ひとりで考える論理パズル | リリース予定 | 2026-11-30 | https://masato-masa.github.io/neko-mizutamari/ | [neko-mizutamari](https://github.com/masato-masa/neko-mizutamari) |
 | ねこのなかまあつめ | ひとりで考える論理パズル | リリース予定 | 2026-11-30 | https://masato-masa.github.io/neko-murezukuri/ | [neko-murezukuri](https://github.com/masato-masa/neko-murezukuri) |
@@ -24,7 +24,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚（ひろい�
 | かがみのひかり | ひとりで考える論理パズル | 公開中 | 2026-11-22 | https://masato-masa.github.io/mirror-glow/ | [mirror-glow](https://github.com/masato-masa/mirror-glow) |
 | にゃんどく | ひとりで考える論理パズル | リリース予定 | 2026-09-09 | https://masato-masa.github.io/nyandoku/ | [nyandoku](https://github.com/masato-masa/nyandoku) |
 | 数式パズル | ひとりで考える論理パズル | 公開中 | 2026-09-05 | https://masato-masa.github.io/math-puzzle/ | [math-puzzle](https://github.com/masato-masa/math-puzzle) |
-| かげループ | すべる・動かす・ならべる | 公開中 | 2026-11-08 | https://masato-masa.github.io/kage-loop/ | [kage-loop](https://github.com/masato-masa/kage-loop) |
+| かげループ | すべる・動かす・ならべる | リリース予定 | 2026-11-08 | https://masato-masa.github.io/kage-loop/ | [kage-loop](https://github.com/masato-masa/kage-loop) |
 | ねこめいろ | すべる・動かす・ならべる | 公開中 | 2026-09-05 | https://masato-masa.github.io/cat-maze/ | [cat-maze](https://github.com/masato-masa/cat-maze) |
 | カルガモパズル | すべる・動かす・ならべる | リリース予定 | 2026-08-22 | https://masato-masa.github.io/snake-puzzle/ | [snake-puzzle](https://github.com/masato-masa/snake-puzzle) |
 | 動物パズル | すべる・動かす・ならべる | 公開中 | 2026-08-31 | https://masato-masa.github.io/animal-puzzle/ | [animal-puzzle](https://github.com/masato-masa/animal-puzzle) |
