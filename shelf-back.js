@@ -69,9 +69,9 @@
       if (flutter && /^(FLT-|FLUTTER-|CANVAS$)/.test(el.tagName)) continue;
       var hit = el.closest(BUSY) || getComputedStyle(el).cursor === 'pointer';
       if (top) {
-        if (hit || !big(el)) return false; // 一番上が画面いっぱいの入れ物のときだけ「空き」
+        if (hit || !big(el)) { if (DEBUG) why.push('top ' + desc(el) + ' @' + Math.round(px) + ',' + Math.round(py)); return false; } // 一番上が画面いっぱいの入れ物のときだけ「空き」
         top = false;
-      } else if (hit && !big(el)) return false; // 裏にある小さなボタン（開いているダイアログの下など）
+      } else if (hit && !big(el)) { if (DEBUG) why.push('under ' + desc(el)); return false; } // 裏にある小さなボタン（開いているダイアログの下など）
     }
     return true;
   }
@@ -100,6 +100,7 @@
       if (r.right <= c.x || r.left >= c.x + S || r.bottom <= c.y || r.top >= c.y + S) continue;
       var st = getComputedStyle(el);
       if (st.visibility === 'hidden' || st.display === 'none' || (!flutter && +st.opacity === 0)) continue;
+      if (DEBUG) why.push('press ' + desc(el) + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round));
       return true;
     }
     return false;
@@ -112,6 +113,9 @@
     }
     return true;
   }
+  // 確かめ用: URL に shelfdebug を付けると、各隅を使わない理由を画面に出す
+  var DEBUG = /shelfdebug/.test(location.search), why = [], dbg;
+  function desc(el) { return el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''); }
   var cur = -1;
   function place() {
     wakeFlutter();
@@ -122,6 +126,12 @@
     else for (var k = 0; k < cs.length; k++) if (free(cs[k])) { pick = k; break; }
     if (pick < 0 && HINT !== undefined && !overlapsPress(cs[HINT])) pick = HINT;
     cur = pick;
+    if (DEBUG) {
+      why = [];
+      for (var d = 0; d < cs.length; d++) { why.push('#' + d); free(cs[d]); }
+      if (!dbg) { dbg = document.createElement('pre'); dbg.id = 'shelf-debug'; dbg.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483001;margin:0;padding:4px;font:11px monospace;background:#fff;color:#000;white-space:pre-wrap;max-height:50vh;overflow:auto'; document.body.appendChild(dbg); }
+      dbg.textContent = 'pick ' + pick + ' flutter ' + flutter + '\n' + why.join('\n');
+    }
     if (pick < 0) { b.style.display = 'none'; return; }
     b.style.left = cs[pick].x + 'px';
     b.style.top = cs[pick].y + 'px';
