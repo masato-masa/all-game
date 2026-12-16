@@ -10,8 +10,10 @@
   if (window.top !== window || document.getElementById('shelf-back')) return;
   var me = document.currentScript;
   var SHELF = new URL('./', me ? me.src : location.href).href;
-  // 自動で空きが見つからないときに使う隅（games.txt の 5 列目）。そこでも押せるものに重なるなら出さない
-  var HINT = { tl: 0, bl: 1, tr: 2, br: 3 }[(me && me.getAttribute('data-corner')) || ''];
+  // 決めておいた隅（games.txt の 5 列目。tl/bl/tr/br、+60 のように付けると縁から内側へずらす）。
+  // 押せるものに重ならないかぎり、自動で探すより先にそこへ出す
+  var hm = /^(tl|bl|tr|br)([+-]\d+)?$/.exec((me && me.getAttribute('data-corner')) || '');
+  var HINT = hm ? { tl: 0, bl: 1, tr: 2, br: 3 }[hm[1]] : undefined, SHIFT = hm && hm[2] ? +hm[2] : 0;
 
   var css = document.createElement('style');
   css.textContent =
@@ -45,6 +47,10 @@
     var w = window.innerWidth, h = window.innerHeight, i = inset();
     var L = Math.max(M, i.l), R = w - Math.max(M, i.r) - S, T = Math.max(M, i.t), B = h - Math.max(M, i.b) - S;
     return [{ x: L, y: T }, { x: L, y: B }, { x: R, y: T }, { x: R, y: B }];
+  }
+  function hintAt(cs) {
+    var c = cs[HINT];
+    return { x: c.x, y: c.y + (HINT === 0 || HINT === 2 ? SHIFT : -SHIFT) };
   }
   var BUSY = 'a,button,input,select,textarea,label,summary,canvas,video,iframe,svg,img,[role=button],[role=link],[onclick],[tabindex]';
   // 押せるもの。隅に少しでもかかっていたら、その隅は使わない（ダイアログの裏に隠れていても数える）
@@ -122,13 +128,15 @@
     if (!document.body.contains(b)) document.body.appendChild(b);
     if (!document.body.contains(probe)) document.body.appendChild(probe);
     var cs = corners(), pick = -1;
-    if (cur >= 0 && free(cs[cur])) pick = cur; // 今の隅が空いていれば動かさない
-    else for (var k = 0; k < cs.length; k++) if (free(cs[k])) { pick = k; break; }
-    if (pick < 0 && HINT !== undefined && !overlapsPress(cs[HINT])) pick = HINT;
+    if (HINT !== undefined) { cs.push(hintAt(cs)); if (!overlapsPress(cs[4])) pick = 4; }
+    if (pick < 0) {
+      if (cur >= 0 && cur < 4 && free(cs[cur])) pick = cur; // 今の隅が空いていれば動かさない
+      else for (var k = 0; k < 4; k++) if (free(cs[k])) { pick = k; break; }
+    }
     cur = pick;
     if (DEBUG) {
       why = [];
-      for (var d = 0; d < cs.length; d++) { why.push('#' + d); free(cs[d]); }
+      for (var d = 0; d < cs.length; d++) { why.push('#' + d + ' ' + Math.round(cs[d].x) + ',' + Math.round(cs[d].y)); free(cs[d]); }
       if (!dbg) { dbg = document.createElement('pre'); dbg.id = 'shelf-debug'; dbg.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483001;margin:0;padding:4px;font:11px monospace;background:#fff;color:#000;white-space:pre-wrap;max-height:50vh;overflow:auto'; document.body.appendChild(dbg); }
       dbg.textContent = 'pick ' + pick + ' flutter ' + flutter + '\n' + why.join('\n');
     }
