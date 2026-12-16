@@ -45,20 +45,50 @@
     return [{ x: L, y: T }, { x: L, y: B }, { x: R, y: T }, { x: R, y: B }];
   }
   var BUSY = 'a,button,input,select,textarea,label,summary,canvas,video,iframe,svg,img,[role=button],[role=link],[onclick],[tabindex]';
+  // 押せるもの。隅に少しでもかかっていたら、その隅は使わない（ダイアログの裏に隠れていても数える）
+  var PRESS = 'a,button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=slider],[role=tab],[onclick]';
+  // Flutter 製（canvas 一枚）は、読み上げ用の層を出して、その中のボタンの位置で判断する
+  var flutter = false;
+  function wakeFlutter() {
+    if (!document.querySelector('flutter-view,flt-glass-pane')) return;
+    flutter = true;
+    var ph = document.querySelector('flt-semantics-placeholder');
+    if (ph && !ph.dataset.shelfWoke) { ph.dataset.shelfWoke = '1'; ph.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  }
+  function big(el) {
+    var r = el.getBoundingClientRect();
+    return r.width * r.height >= window.innerWidth * window.innerHeight * 0.5;
+  }
   function freeAt(px, py) {
-    var area = window.innerWidth * window.innerHeight;
-    var list = document.elementsFromPoint(px, py);
+    var list = document.elementsFromPoint(px, py), top = true;
     for (var k = 0; k < list.length; k++) {
       var el = list[k];
       if (el === b || b.contains(el)) continue;
-      if (el.closest(BUSY)) return false;
-      if (getComputedStyle(el).cursor === 'pointer') return false;
-      var r = el.getBoundingClientRect();
-      return r.width * r.height >= area * 0.5; // 画面いっぱいの入れ物だけが「空き」
+      if (flutter && /^(FLT-|FLUTTER-|CANVAS$)/.test(el.tagName)) continue;
+      var hit = el.closest(BUSY) || getComputedStyle(el).cursor === 'pointer';
+      if (top) {
+        if (hit || !big(el)) return false; // 一番上が画面いっぱいの入れ物のときだけ「空き」
+        top = false;
+      } else if (hit && !big(el)) return false; // 裏にある小さなボタン（開いているダイアログの下など）
     }
     return true;
   }
+  function overlapsPress(c) {
+    var nodes = document.querySelectorAll(PRESS);
+    for (var k = 0; k < nodes.length; k++) {
+      var el = nodes[k];
+      if (el === b || b.contains(el) || el.contains(b)) continue;
+      var r = el.getBoundingClientRect();
+      if (!r.width || !r.height || big(el)) continue;
+      if (r.right <= c.x || r.left >= c.x + S || r.bottom <= c.y || r.top >= c.y + S) continue;
+      var st = getComputedStyle(el);
+      if (st.visibility === 'hidden' || st.display === 'none' || (!flutter && +st.opacity === 0)) continue;
+      return true;
+    }
+    return false;
+  }
   function free(c) {
+    if (overlapsPress(c)) return false;
     var pts = [[0, 0], [S, 0], [0, S], [S, S], [S / 2, S / 2], [S / 2, 0], [0, S / 2], [S, S / 2], [S / 2, S]];
     for (var k = 0; k < pts.length; k++) {
       if (!freeAt(Math.min(c.x + pts[k][0], window.innerWidth - 1), Math.min(c.y + pts[k][1], window.innerHeight - 1))) return false;
@@ -67,6 +97,7 @@
   }
   var cur = -1;
   function place() {
+    wakeFlutter();
     if (!document.body.contains(b)) document.body.appendChild(b);
     if (!document.body.contains(probe)) document.body.appendChild(probe);
     var cs = corners(), pick = -1;
