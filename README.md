@@ -48,12 +48,13 @@ data URI として HTML に埋め込んである（外部リクエストはフ�
 ```bash
 bash scripts/sync-games.sh            # 全部（4 本ずつ並べて。JOBS=6 などで変えられる）
 bash scripts/sync-games.sh nyandoku   # そのフォルダだけ
+bash scripts/sync-games.sh --stamp    # shelf-back.js だけ直したとき（読み込みの ?v= を付け直す）
 git add -A && git commit -m "棚: nyandoku を最新に" && git push   # push すると Pages に出る
 ```
 
 - 作り方は 3 つ。`vite` は各リポジトリの既定のブランチ（main・master など）を clone して、base を `/all-game/<フォルダ>/` にして `vite build`。`ghpages` は gh-pages の中身を写す（数式パズルは Flutter 製で、ここでは作れないため）。`static` は中身をそのまま写す（アルバム 7242）。
 - 写したあと、`/<repo>/` で始まる絶対パスを `/all-game/<フォルダ>/` に直し、`index.html` に `../shelf-back.js` を差し込む（ゲーム自身が棚へのリンクを持っていれば差し込まない。にゃんだまディフェンスは自前のボタン）。
-- `shelf-back.js` は「ゲーム棚へ戻る」丸ボタン。四隅のうち下に何もない隅にだけ出て、盤やボタンに重なる画面では隠れる。
+- `shelf-back.js` は「ゲーム棚へ戻る」丸ボタン。四隅のうち下に何もない隅にだけ出て、盤やボタンに重なる画面では隠れる。どこにも空きがないときは `games.txt` の 5 列目（tl/bl/tr/br）の隅に出す（押せるものに重ならない場合だけ）。読み込みには中身のハッシュを `?v=` で付けて、古い版がキャッシュに残らないようにしてある。URL に `shelfdebug` を付けると、各隅を使わない理由が画面に出る。
 - 各フォルダの `.shelf-source` に、元のリポジトリ・コミット・写した日がある。
 - セーブは同じ `masato-masa.github.io` の localStorage なので、単独の Pages 版と棚の版で共通。
 - ゲームを足すときは `scripts/games.txt` に 1 行、`index.html` に `.row`（`data-id` はフォルダ名）を 1 つ、この表に 1 行。

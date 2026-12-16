@@ -3,6 +3,7 @@
 #
 #   bash scripts/sync-games.sh            # scripts/games.txt の全部
 #   bash scripts/sync-games.sh nyandoku   # 名前を並べると、そのフォルダだけ
+#   bash scripts/sync-games.sh --stamp    # shelf-back.js だけ直したとき。読み込みの版を付け直すだけ
 #
 # 写したあと git diff を見てから commit・push する（push すると Pages に出る）。
 # 各ゲームの単独の Pages（masato-masa.github.io/<repo>/）や、リポジトリそのものは変えない。
@@ -13,6 +14,14 @@ WORK="${WORK:-/tmp/shelf-sync}"
 JOBS="${JOBS:-4}"
 LIST="$ROOT/scripts/games.txt"
 mkdir -p "$WORK/logs"
+
+stamp() {
+  local v
+  v=$(sha1sum "$ROOT/shelf-back.js" | cut -c1-8)
+  grep -l 'shelf-back\.js' "$ROOT"/*/index.html | xargs -r perl -pi -e "s#\.\./shelf-back\.js(\?v=[0-9a-f]*)?\"#../shelf-back.js?v=$v\"#g"
+  echo "shelf-back.js の版: $v"
+}
+if [ "${1:-}" = "--stamp" ]; then stamp; exit 0; fi
 
 one() {
   local dir="$1" repo="$2" how="$3" branch="$4" corner="${5:--}"
@@ -58,5 +67,8 @@ grep -vE '^\s*(#|$)' "$LIST" | while read -r dir repo how branch corner; do
     echo "$dir $repo $how $branch ${corner:--}"
   fi
 done | xargs -P "$JOBS" -L 1 bash -c 'one "$@"' _
+
+# shelf-back.js の読み込みに版（中身の短いハッシュ）を付ける。古いボタンがキャッシュに残らないように。
+stamp
 
 du -sh "$ROOT" --exclude=.git | awk '{print "棚の大きさ（.git を除く）: " $1}'
