@@ -13,7 +13,7 @@ nagare-pipe        nagare-pipe        vite     -
 nyandoku           nyandoku           vite     -
 snake-puzzle       snake-puzzle       vite     -
 pachinko-td        pachinko-td        vite     -
-kage-loop          kage-loop          vite     -
+kage-loop          kage-loop          vite     - tl
 nyanko-logic       nyanko-logic       vite     -
 mirror-glow        mirror-glow        vite     -
 math-puzzle        math-puzzle        ghpages  gh-pages
