@@ -1,0 +1,26 @@
+# 棚の中に写して配信するゲーム（scripts/sync-games.sh が読む）
+# フォルダ名  リポジトリ  作り方  ブランチ
+#   vite    = main を clone し、base を /all-game/<フォルダ>/ にして vite build
+#   ghpages = gh-pages ブランチの中身を写し、/<リポジトリ>/ の絶対パスを書き換える（main から作れないもの）
+#   static  = main の中身をそのまま写す（ビルドのない静的サイト）
+# ブランチの「-」は、そのリポジトリの既定のブランチ（main・master など。いちばん新しい正の断面）
+neko-murezukuri-2  neko-murezukuri-2  vite     -
+neko-mizutamari    neko-mizutamari    vite     -
+neko-murezukuri    neko-murezukuri    vite     -
+nagare-pipe        nagare-pipe        vite     -
+nyandoku           nyandoku           vite     -
+snake-puzzle       snake-puzzle       vite     -
+pachinko-td        pachinko-td        vite     -
+kage-loop          kage-loop          vite     -
+nyanko-logic       nyanko-logic       vite     -
+mirror-glow        mirror-glow        vite     -
+math-puzzle        math-puzzle        ghpages  gh-pages
+nezumi-nukemichi   nezumi-nukemichi   vite     -
+cat-maze           cat-maze           vite     -
+animal-puzzle      animal-puzzle      vite     -
+drop-burst         drop-burst         vite     -
+riale-cardbatlle   riale-cardbatlle   vite     -
+king-puzzle        king-puzzle        vite     -
+city-builders      city-builders      vite     -
+survival-island    survival-island    vite     -
+7242               7242               static   -

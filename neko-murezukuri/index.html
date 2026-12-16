@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <style data-no-zoom>html{touch-action:pan-x pan-y}</style>
+    <script data-no-zoom>
+      ['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()})});
+      document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preventDefault()},{passive:false});
+    </script>
+    <meta name="description" content="数字の大きさのむれに盤をわけるパズル（フィルオミノ系）。手筋が順に登場。全 40 面。" />
+    <meta name="theme-color" content="#f6f5ef" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="ねこのなかまあつめ" />
+    <link rel="icon" type="image/png" href="/all-game/neko-murezukuri/favicon.png" />
+    <link rel="manifest" href="/all-game/neko-murezukuri/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/all-game/neko-murezukuri/apple-touch-icon.png" />
+    <title>ねこのなかまあつめ</title>
+    <script type="module" crossorigin src="/all-game/neko-murezukuri/assets/index-Bh0nRJsl.js"></script>
+    <link rel="stylesheet" crossorigin href="/all-game/neko-murezukuri/assets/index-DAx0oEFB.css">
+  <script src="../shelf-back.js" defer></script>
+</head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

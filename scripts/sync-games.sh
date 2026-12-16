@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# 棚の中のゲームを、各リポジトリの最新から作り直して写す。
+#
+#   bash scripts/sync-games.sh            # scripts/games.txt の全部
+#   bash scripts/sync-games.sh nyandoku   # 名前を並べると、そのフォルダだけ
+#
+# 写したあと git diff を見てから commit・push する（push すると Pages に出る）。
+# 各ゲームの単独の Pages（masato-masa.github.io/<repo>/）や、リポジトリそのものは変えない。
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="${WORK:-/tmp/shelf-sync}"
+JOBS="${JOBS:-4}"
+LIST="$ROOT/scripts/games.txt"
+mkdir -p "$WORK/logs"
+
+one() {
+  local dir="$1" repo="$2" how="$3" branch="$4"
+  local src="$WORK/src/$dir" out="$WORK/out/$dir" log="$WORK/logs/$dir.log"
+  rm -rf "$src" "$out"
+  local args=(--depth 1 -q)
+  [ "$branch" != "-" ] && args+=(--branch "$branch")
+  if ! git clone "${args[@]}" "https://github.com/masato-masa/$repo.git" "$src" >"$log" 2>&1; then
+    echo "NG  $dir（clone できない。$log）"; return 1
+  fi
+  local sha; sha="$(git -C "$src" rev-parse --short HEAD)"
+  case "$how" in
+    vite)
+      if ! ( cd "$src" && npm ci --no-audit --no-fund --loglevel=error \
+             && npx vite build --base="/all-game/$dir/" --outDir "$out" --emptyOutDir ) >>"$log" 2>&1; then
+        echo "NG  $dir（ビルド失敗。$log）"; return 1
+      fi ;;
+    ghpages|static)
+      mkdir -p "$out"
+      ( cd "$src" && tar --exclude=.git --exclude=README.md --exclude=CLAUDE.md -cf - . ) | tar -xf - -C "$out" ;;
+    *) echo "NG  $dir（作り方 $how が分からない）"; return 1 ;;
+  esac
+  # /<repo>/ で始まる絶対パスを /all-game/<dir>/ に直す（vite で作ったものにもコードに直書きがあれば効く）
+  find "$out" -type f \( -name '*.html' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.json' -o -name '*.webmanifest' \) -print0 |
+    xargs -0 -r perl -pi -e "s#(?<=[\"'(=\\s\`])/\Q$repo\E/#/all-game/$dir/#g"
+  # 棚へ戻るボタン（../shelf-back.js）を差し込む。ゲーム自身が棚へのリンクを持っていれば、それに任せる
+  if ! grep -rqs "github.io/all-game" "$out"; then
+    perl -0pi -e 's#</head>#<script src="../shelf-back.js" defer></script>\n</head>#i' "$out/index.html"
+  fi
+  printf '%s %s %s\n' "$repo" "$sha" "$(date +%F)" > "$out/.shelf-source"
+  rm -rf "${ROOT:?}/$dir"
+  cp -R "$out" "$ROOT/$dir"
+  echo "OK  $dir（$repo $sha）"
+}
+export -f one
+export WORK ROOT
+
+grep -vE '^\s*(#|$)' "$LIST" | while read -r dir repo how branch; do
+  if [ $# -gt 0 ]; then
+    for want in "$@"; do [ "$want" = "$dir" ] && echo "$dir $repo $how $branch"; done
+  else
+    echo "$dir $repo $how $branch"
+  fi
+done | xargs -P "$JOBS" -L 1 bash -c 'one "$@"' _
+
+du -sh "$ROOT" --exclude=.git | awk '{print "棚の大きさ（.git を除く）: " $1}'

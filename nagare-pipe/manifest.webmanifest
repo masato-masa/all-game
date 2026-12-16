@@ -1,0 +1,35 @@
+{
+  "name": "ねずみのながれ",
+  "short_name": "ながれ",
+  "start_url": "/all-game/nagare-pipe/",
+  "scope": "/all-game/nagare-pipe/",
+  "display": "standalone",
+  "background_color": "#f6f5ef",
+  "theme_color": "#f6f5ef",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/all-game/nagare-pipe/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/all-game/nagare-pipe/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/all-game/nagare-pipe/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/all-game/nagare-pipe/",
+  "description": "部屋に入るネズミと出るネズミが同じ数になるよう、道に数を入れる推理パズル。技が順に登場。全 40 面。",
+  "lang": "ja",
+  "categories": [
+    "games",
+    "puzzle"
+  ]
+}
