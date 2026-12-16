@@ -64,6 +64,7 @@
     if (ph && !ph.dataset.shelfWoke) { ph.dataset.shelfWoke = '1'; ph.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   }
   function big(el) {
+    if (el === document.documentElement || el === document.body) return true; // ページの地（高さ 0 のこともある）
     var r = el.getBoundingClientRect();
     return r.width * r.height >= window.innerWidth * window.innerHeight * 0.5;
   }
