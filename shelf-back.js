@@ -75,13 +75,28 @@
     }
     return true;
   }
+  // スクロールの外に隠れている分を除いた、見えている範囲
+  function visibleRect(el) {
+    var r = el.getBoundingClientRect();
+    var v = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    for (var p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      var st = getComputedStyle(p);
+      if (st.overflowX === 'visible' && st.overflowY === 'visible') continue;
+      var q = p.getBoundingClientRect();
+      v.left = Math.max(v.left, q.left); v.top = Math.max(v.top, q.top);
+      v.right = Math.min(v.right, q.right); v.bottom = Math.min(v.bottom, q.bottom);
+    }
+    v.left = Math.max(v.left, 0); v.top = Math.max(v.top, 0);
+    v.right = Math.min(v.right, window.innerWidth); v.bottom = Math.min(v.bottom, window.innerHeight);
+    return v.right > v.left && v.bottom > v.top ? v : null;
+  }
   function overlapsPress(c) {
     var nodes = document.querySelectorAll(PRESS);
     for (var k = 0; k < nodes.length; k++) {
       var el = nodes[k];
       if (el === b || b.contains(el) || el.contains(b)) continue;
-      var r = el.getBoundingClientRect();
-      if (!r.width || !r.height || big(el)) continue;
+      var r = visibleRect(el);
+      if (!r || big(el)) continue;
       if (r.right <= c.x || r.left >= c.x + S || r.bottom <= c.y || r.top >= c.y + S) continue;
       var st = getComputedStyle(el);
       if (st.visibility === 'hidden' || st.display === 'none' || (!flutter && +st.opacity === 0)) continue;
