@@ -3,6 +3,8 @@
 #   vite    = main を clone し、base を /all-game/<フォルダ>/ にして vite build
 #   ghpages = gh-pages ブランチの中身を写し、/<リポジトリ>/ の絶対パスを書き換える（main から作れないもの）
 #   static  = main の中身をそのまま写す（ビルドのない静的サイト）
+#   proto   = main の prototypes/<フォルダ>/ から index.html・config.js・assets/ だけ写す（非公開で開発している 1 枚もののゲーム。
+#             自動更新で読むには all-game の鍵 GAMES_READ_TOKEN が要る）
 # 戻るボタンの隅（tl 左上 / bl 左下 / tr 右上 / br 右下）を書くと、押せるものに重ならないかぎり、いつもそこに出す。
 #   tl+62 のように数を付けると、縁から内側へその px だけずらす（角に別のボタンがあるとき）。書かなければ自動で空いた隅を探す。
 # ブランチの「-」は、そのリポジトリの既定のブランチ（main・master など。いちばん新しい正の断面）
@@ -26,3 +28,5 @@ king-puzzle        king-puzzle        vite     -
 city-builders      city-builders      vite     -
 survival-island    survival-island    vite     -        tl+62
 7242               7242               static   -
+tsumiki-tank       tsumiki-tank       proto    -
+robo-arena         robo-arena         proto    -

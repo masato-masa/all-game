@@ -1,0 +1,108 @@
+# 棚の中のゲームを自動で最新にする（scripts/auto-sync.sh）
+#
+# - 5 分ごとに、各ゲームのリポジトリの先頭と、棚に写したときのコミット（<フォルダ>/.shelf-source）を比べる。
+#   進んだゲームだけ作り直して写し、1 回の実行につき 1 コミットで main に push する（push すると Pages に出る）。
+# - すぐ反映したいときは、scripts/sync-now.txt に 1 行足して main に push する（Claude のセッション用。README）。
+#   Actions の画面の「Run workflow」からも動かせる。
+# - 非公開のリポジトリは、Secrets の GAMES_READ_TOKEN（読み取りだけの鍵）があるときだけ読む。無ければ飛ばす。
+name: 棚の自動更新
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      games:
+        description: "作り直すフォルダ名（空白区切り。空なら進んだものだけ）"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - scripts/sync-now.txt
+      - scripts/games.txt
+      - scripts/sync-games.sh
+      - scripts/auto-sync.sh
+      - .github/workflows/sync-games.yml
+
+# 重ならないように 1 本ずつ。後から来たものは待つ（待っているものは最新の 1 本だけ残る）
+concurrency:
+  group: shelf-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      games: ${{ steps.check.outputs.games }}
+    steps:
+      # 比べるのに要るのは scripts/ と各フォルダの .shelf-source だけ。ゲームの中身は落とさない
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            /scripts/
+            /*/.shelf-source
+          sparse-checkout-cone-mode: false
+      - id: check
+        env:
+          GAMES_READ_TOKEN: ${{ secrets.GAMES_READ_TOKEN }}
+          ONLY: ${{ github.event.inputs.games }}
+        run: |
+          if [ -n "$ONLY" ]; then
+            games="$ONLY"
+          else
+            games="$(bash scripts/auto-sync.sh check | tr '\n' ' ')"
+          fi
+          echo "作り直す: ${games:-なし}"
+          echo "games=$games" >> "$GITHUB_OUTPUT"
+
+  sync:
+    needs: check
+    if: needs.check.outputs.games != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 作り直して写す
+        env:
+          GAMES_READ_TOKEN: ${{ secrets.GAMES_READ_TOKEN }}
+          GAMES: ${{ needs.check.outputs.games }}
+        run: |
+          # shellcheck disable=SC2086
+          bash scripts/auto-sync.sh run $GAMES
+      - name: commit・push
+        env:
+          GAMES: ${{ needs.check.outputs.games }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "変わったものなし"; exit 0; fi
+          msg="棚: 自動更新（$(for d in $GAMES; do [ -f "$d/.shelf-source" ] && printf '%s %s, ' "$d" "$(awk '{print $2}' "$d/.shelf-source")"; done | sed 's/, $//')）"
+          git commit -q -m "$msg"
+          for i in 1 2 3 4; do
+            git push -q origin HEAD:main && { echo "push した: $msg"; exit 0; }
+            echo "先に別の push があった。取り込んでやり直す（$i）"
+            git fetch -q --depth=50 origin main
+            if ! git rebase -q origin/main; then
+              git rebase --abort || true
+              echo "::warning::同じフォルダを別の push が変えていた。次の実行でやり直す"
+              exit 0
+            fi
+            sleep $((i * 5))
+          done
+          echo "::error::push できなかった"; exit 1
