@@ -15,7 +15,7 @@ LIST="$ROOT/scripts/games.txt"
 mkdir -p "$WORK/logs"
 
 one() {
-  local dir="$1" repo="$2" how="$3" branch="$4"
+  local dir="$1" repo="$2" how="$3" branch="$4" corner="${5:--}"
   local src="$WORK/src/$dir" out="$WORK/out/$dir" log="$WORK/logs/$dir.log"
   rm -rf "$src" "$out"
   local args=(--depth 1 -q)
@@ -40,7 +40,8 @@ one() {
     xargs -0 -r perl -pi -e "s#(?<=[\"'(=\\s\`])/\Q$repo\E/#/all-game/$dir/#g"
   # 棚へ戻るボタン（../shelf-back.js）を差し込む。ゲーム自身が棚へのリンクを持っていれば、それに任せる
   if ! grep -rqs "github.io/all-game" "$out"; then
-    perl -0pi -e 's#</head>#<script src="../shelf-back.js" defer></script>\n</head>#i' "$out/index.html"
+    local attr=""; [ "$corner" != "-" ] && attr=" data-corner=\"$corner\""
+    perl -0pi -e "s#</head>#<script src=\"../shelf-back.js\"$attr defer></script>\n</head>#i" "$out/index.html"
   fi
   printf '%s %s %s\n' "$repo" "$sha" "$(date +%F)" > "$out/.shelf-source"
   rm -rf "${ROOT:?}/$dir"
@@ -50,11 +51,11 @@ one() {
 export -f one
 export WORK ROOT
 
-grep -vE '^\s*(#|$)' "$LIST" | while read -r dir repo how branch; do
+grep -vE '^\s*(#|$)' "$LIST" | while read -r dir repo how branch corner; do
   if [ $# -gt 0 ]; then
-    for want in "$@"; do [ "$want" = "$dir" ] && echo "$dir $repo $how $branch"; done
+    for want in "$@"; do [ "$want" = "$dir" ] && echo "$dir $repo $how $branch ${corner:--}"; done
   else
-    echo "$dir $repo $how $branch"
+    echo "$dir $repo $how $branch ${corner:--}"
   fi
 done | xargs -P "$JOBS" -L 1 bash -c 'one "$@"' _
 

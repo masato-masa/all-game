@@ -10,6 +10,8 @@
   if (window.top !== window || document.getElementById('shelf-back')) return;
   var me = document.currentScript;
   var SHELF = new URL('./', me ? me.src : location.href).href;
+  // 自動で空きが見つからないときに使う隅（games.txt の 5 列目）。そこでも押せるものに重なるなら出さない
+  var HINT = { tl: 0, bl: 1, tr: 2, br: 3 }[(me && me.getAttribute('data-corner')) || ''];
 
   var css = document.createElement('style');
   css.textContent =
@@ -103,6 +105,7 @@
     var cs = corners(), pick = -1;
     if (cur >= 0 && free(cs[cur])) pick = cur; // 今の隅が空いていれば動かさない
     else for (var k = 0; k < cs.length; k++) if (free(cs[k])) { pick = k; break; }
+    if (pick < 0 && HINT !== undefined && !overlapsPress(cs[HINT])) pick = HINT;
     cur = pick;
     if (pick < 0) { b.style.display = 'none'; return; }
     b.style.left = cs[pick].x + 'px';

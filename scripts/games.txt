@@ -1,8 +1,10 @@
 # 棚の中に写して配信するゲーム（scripts/sync-games.sh が読む）
-# フォルダ名  リポジトリ  作り方  ブランチ
+# フォルダ名  リポジトリ  作り方  ブランチ  [戻るボタンの隅]
 #   vite    = main を clone し、base を /all-game/<フォルダ>/ にして vite build
 #   ghpages = gh-pages ブランチの中身を写し、/<リポジトリ>/ の絶対パスを書き換える（main から作れないもの）
 #   static  = main の中身をそのまま写す（ビルドのない静的サイト）
+# 戻るボタンの隅（tl 左上 / bl 左下 / tr 右上 / br 右下）は、四隅のどこも自動では空きと判断できない画面のときに使う隅。
+#   そこでも押せるものに重なるなら出さない。書かなければ自動だけ。
 # ブランチの「-」は、そのリポジトリの既定のブランチ（main・master など。いちばん新しい正の断面）
 neko-murezukuri-2  neko-murezukuri-2  vite     -
 neko-mizutamari    neko-mizutamari    vite     -
@@ -19,7 +21,7 @@ nezumi-nukemichi   nezumi-nukemichi   vite     -
 cat-maze           cat-maze           vite     -
 animal-puzzle      animal-puzzle      vite     -
 drop-burst         drop-burst         vite     -
-riale-cardbatlle   riale-cardbatlle   vite     -
+riale-cardbatlle   riale-cardbatlle   vite     -        tl
 king-puzzle        king-puzzle        vite     -
 city-builders      city-builders      vite     -
 survival-island    survival-island    vite     -
