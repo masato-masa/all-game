@@ -31,7 +31,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=0dd8517"></script>
+<script src="config.js?v=f76bcba"></script>
 <script>
 'use strict';
 // ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
@@ -539,8 +539,8 @@ function updateBullets(dt) {
   const bs = state.bullets;
   for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
     const a = bs[i], b = bs[j];
-    if (a.dead || b.dead) continue;
-    if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (a.r + b.r + 0.05) ** 2) { a.dead = b.dead = true; sfx('pop'); puff((a.x + b.x) / 2, (a.y + b.y) / 2, 5, 0.12, '#ffffff'); }
+    if (a.dead || b.dead || a.team === b.team) continue; // bells of one side never cancel each other (user, 2026-12-16)
+    if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < ((a.r + b.r) * tune.bell_clash) ** 2) { a.dead = b.dead = true; sfx('pop'); puff((a.x + b.x) / 2, (a.y + b.y) / 2, 5, 0.12, '#ffffff'); }
   }
   state.bullets = bs.filter(b => !b.dead);
 }
