@@ -1,3 +1,4 @@
 # このファイルに 1 行足して main に push すると、棚の自動更新（.github/workflows/sync-games.yml）がすぐ走る。
 # 中身は何でもよい（日付とリポジトリ名を書いておくと後で追える）。古い行は消してかまわない。
 2026-12-16 kage-loop 4ff3f9f BGM を Suno の Twilight Echo に
+2026-12-16 kage-loop b94ff66 BGM 音量・起動時再生・目印なし
