@@ -13,6 +13,7 @@ neko-mizutamari    neko-mizutamari    vite     -
 neko-murezukuri    neko-murezukuri    vite     -
 nagare-pipe        nagare-pipe        vite     -
 nyandoku           nyandoku           vite     -
+neko-puzzle-biyori neko-puzzle-biyori vite     -
 snake-puzzle       snake-puzzle       vite     -
 pachinko-td        pachinko-td        vite     -
 kage-loop          kage-loop          vite     - tl

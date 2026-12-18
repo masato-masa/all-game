@@ -15,6 +15,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚」に分け�
 | あつめて1024 | すべる・動かす・ならべる | リリース予定 | 2026-12-13 | https://masato-masa.github.io/all-game/atsumete-1024/ | [all-game](https://github.com/masato-masa/all-game/tree/main/atsumete-1024)（このリポジトリ内。開発は非公開の merge-1024） |
 | にゃんだまディフェンス（仮） | アクション（スリングショットで狙い撃ち） | リリース予定 | 2026-12-09 | https://masato-masa.github.io/all-game/pachinko-td/ | [pachinko-td](https://github.com/masato-masa/pachinko-td) |
 | すうじクロス | ひとりで考える論理パズル | リリース予定 | 2026-12-13 | https://masato-masa.github.io/all-game/suji-cross/ | [all-game](https://github.com/masato-masa/all-game/tree/main/suji-cross)（このリポジトリ内。開発は非公開の suji-cross） |
+| ねこパズル日和 | ひとりで考える論理パズル | 試作 | 2026-12-18 | https://masato-masa.github.io/all-game/neko-puzzle-biyori/ | [neko-puzzle-biyori](https://github.com/masato-masa/neko-puzzle-biyori) |
 | にゃんこロジック | ひとりで考える論理パズル | リリース予定 | 2026-12-08 | https://masato-masa.github.io/all-game/nyanko-logic/ | [nyanko-logic](https://github.com/masato-masa/nyanko-logic) |
 | ねずみのぬけみち | すべる・動かす・ならべる | 公開中 | 2026-12-03 | https://masato-masa.github.io/all-game/nezumi-nukemichi/ | [nezumi-nukemichi](https://github.com/masato-masa/nezumi-nukemichi) |
 | ねこのいろさがし | ひとりで考える論理パズル | リリース予定 | 2026-11-30 | https://masato-masa.github.io/all-game/neko-mizutamari/ | [neko-mizutamari](https://github.com/masato-masa/neko-mizutamari) |
