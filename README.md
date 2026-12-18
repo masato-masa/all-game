@@ -13,7 +13,7 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚」に分け�
 | にゃんデバッグ | ひとりで考える論理パズル | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/nyan-debug/ | [all-game](https://github.com/masato-masa/all-game/tree/main/nyan-debug)（このリポジトリ内。開発は非公開の nyan-debug） |
 | ロボガレージ | カード・対戦・戦略 | 試作を公開中 | 2026-12-13 | https://masato-masa.github.io/all-game/robo-garage/ | [all-game](https://github.com/masato-masa/all-game/tree/main/robo-garage)（このリポジトリ内。開発は非公開の robo-garage） |
 | あつめて1024 | すべる・動かす・ならべる | リリース予定 | 2026-12-13 | https://masato-masa.github.io/all-game/atsumete-1024/ | [all-game](https://github.com/masato-masa/all-game/tree/main/atsumete-1024)（このリポジトリ内。開発は非公開の merge-1024） |
-| にゃんだまディフェンス（仮） | アクション（スリングショット防衛） | リリース予定 | 2026-12-09 | https://masato-masa.github.io/all-game/pachinko-td/ | [pachinko-td](https://github.com/masato-masa/pachinko-td) |
+| にゃんだまディフェンス（仮） | アクション（スリングショットで狙い撃ち） | リリース予定 | 2026-12-09 | https://masato-masa.github.io/all-game/pachinko-td/ | [pachinko-td](https://github.com/masato-masa/pachinko-td) |
 | すうじクロス | ひとりで考える論理パズル | リリース予定 | 2026-12-13 | https://masato-masa.github.io/all-game/suji-cross/ | [all-game](https://github.com/masato-masa/all-game/tree/main/suji-cross)（このリポジトリ内。開発は非公開の suji-cross） |
 | にゃんこロジック | ひとりで考える論理パズル | リリース予定 | 2026-12-08 | https://masato-masa.github.io/all-game/nyanko-logic/ | [nyanko-logic](https://github.com/masato-masa/nyanko-logic) |
 | ねずみのぬけみち | すべる・動かす・ならべる | 公開中 | 2026-12-03 | https://masato-masa.github.io/all-game/nezumi-nukemichi/ | [nezumi-nukemichi](https://github.com/masato-masa/nezumi-nukemichi) |
