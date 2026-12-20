@@ -12,3 +12,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-19 neko-puzzle-biyori c68a76f ねこの町・住人ねこ図鑑・たからもの棚とバイトのお給料を追加
 2026-12-19 neko-puzzle-biyori c83c67f ねこの町を1枚の風景として描き直す
 2026-12-20 neko-puzzle-biyori efb34e1 ホームを猫の街に作り替え、建築でパズル解放・クエスト／フリー制にする
+2026-12-20 neko-puzzle-biyori 3bbc557 ホームの背景表示とHUD・ボタンアイコンを直す
