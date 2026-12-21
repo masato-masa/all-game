@@ -14,3 +14,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-20 neko-puzzle-biyori efb34e1 ホームを猫の街に作り替え、建築でパズル解放・クエスト／フリー制にする
 2026-12-20 neko-puzzle-biyori 3bbc557 ホームの背景表示とHUD・ボタンアイコンを直す
 2026-12-21 neko-puzzle-biyori dce4b31 名札・戻る先・ねこめいろの音・戻るボタンをそろえる
+2026-12-21 neko-puzzle-biyori 18b38c1 棚ボタン・もう一度・コイン・盤面アイコン
