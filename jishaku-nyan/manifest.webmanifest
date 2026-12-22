@@ -1,0 +1,35 @@
+{
+  "name": "じしゃくにゃん",
+  "short_name": "じしゃくにゃん",
+  "start_url": "/all-game/jishaku-nyan/",
+  "scope": "/all-game/jishaku-nyan/",
+  "display": "standalone",
+  "background_color": "#f6f5ef",
+  "theme_color": "#f6f5ef",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/all-game/jishaku-nyan/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/all-game/jishaku-nyan/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/all-game/jishaku-nyan/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/all-game/jishaku-nyan/",
+  "lang": "ja",
+  "categories": [
+    "games",
+    "puzzle"
+  ],
+  "description": "磁石をタップして鉄の駒を引き寄せ・はじき、ぜんぶ猫のおさらへ入れる、全 40 面の順番パズル。"
+}

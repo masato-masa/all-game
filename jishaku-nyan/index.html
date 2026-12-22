@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <style data-no-zoom>html{touch-action:pan-x pan-y}</style>
+    <script data-no-zoom>
+      ['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()})});
+      document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preventDefault()},{passive:false});
+    </script>
+    <meta name="description" content="磁石をタップして鉄の駒を引き寄せ・はじき、ぜんぶ猫のおさらへ入れる。極・氷・うごく磁石・つよい磁石としかけがふえる順番パズル。全 40 面。" />
+    <meta name="theme-color" content="#f6f5ef" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="じしゃくにゃん" />
+    <link rel="icon" type="image/png" href="/all-game/jishaku-nyan/favicon.png" />
+    <link rel="manifest" href="/all-game/jishaku-nyan/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/all-game/jishaku-nyan/apple-touch-icon.png" />
+    <title>じしゃくにゃん</title>
+    <script type="module" crossorigin src="/all-game/jishaku-nyan/assets/index-DtBi1K83.js"></script>
+    <link rel="stylesheet" crossorigin href="/all-game/jishaku-nyan/assets/index-Bl78xKl9.css">
+  <script src="../shelf-back.js?v=a404e6ea" defer></script>
+</head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

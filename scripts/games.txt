@@ -21,6 +21,8 @@ nyanko-logic       nyanko-logic       vite     -
 mirror-glow        mirror-glow        vite     -
 math-puzzle        math-puzzle        ghpages  gh-pages
 nezumi-nukemichi   nezumi-nukemichi   vite     -
+neko-ofuro         neko-ofuro         vite     -
+jishaku-nyan       jishaku-nyan       vite     -
 cat-maze           cat-maze           vite     -
 animal-puzzle      animal-puzzle      vite     -
 drop-burst         drop-burst         vite     -
