@@ -1,0 +1,35 @@
+{
+  "name": "ねこのひっこし",
+  "short_name": "ひっこし",
+  "start_url": "/all-game/neko-hikkoshi/",
+  "scope": "/all-game/neko-hikkoshi/",
+  "display": "standalone",
+  "background_color": "#f6f5ef",
+  "theme_color": "#f6f5ef",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/all-game/neko-hikkoshi/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/all-game/neko-hikkoshi/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/all-game/neko-hikkoshi/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/all-game/neko-hikkoshi/",
+  "description": "ねこが箱を押して目印へ運ぶ倉庫番パズル。かわいいねこの引っ越しを手伝う無料のパズルゲーム。",
+  "lang": "ja",
+  "categories": [
+    "games",
+    "puzzle"
+  ]
+}

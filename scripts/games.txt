@@ -23,6 +23,9 @@ math-puzzle        math-puzzle        ghpages  gh-pages
 nezumi-nukemichi   nezumi-nukemichi   vite     -
 neko-ofuro         neko-ofuro         vite     -
 jishaku-nyan       jishaku-nyan       vite     -
+keito-hodoki       keito-hodoki       vite     -
+penguin-slide      penguin-slide      vite     -
+neko-hikkoshi      neko-hikkoshi      vite     -
 cat-maze           cat-maze           vite     -
 animal-puzzle      animal-puzzle      vite     -
 drop-burst         drop-burst         vite     -
