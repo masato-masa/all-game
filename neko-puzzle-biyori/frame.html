@@ -1,11 +1,25 @@
 <!doctype html>
 <meta charset="utf-8"><title>画面の大きさの点検</title><meta name="robots" content="noindex">
 <!-- 点検用: スマホの大きさの枠でゲームを開く。?w=390&h=844&p=#の後ろ（| で区切ると横に並べる）。
-     set・coins・b・area・seen・help はそのままゲームへ渡す（意味は src/shell/check-state.ts）。set を付けると、この端末のこのゲームの保存を置き換える -->
+     set・coins・b・area・seen・help はそのままゲームへ渡す（意味は src/shell/check-state.ts）。set を付けると、この端末のこのゲームの保存を置き換える。
+     do=順にやること（; で区切る。.hint-btn のように書けば押す、key:k ならキー、wait:800 なら待つ） -->
 <style>body{margin:0;background:#444;display:flex;flex-wrap:wrap;gap:4px}iframe{border:0;display:block;background:#fff}</style>
 <script>
   const q = new URLSearchParams(location.search), w = +(q.get('w') ?? 390), h = +(q.get('h') ?? 844), p = q.get('p') ?? '/';
-  for (const k of ['w', 'h', 'p']) q.delete(k);
+  const todo = (q.get('do') ?? '').split(';').filter(Boolean);
+  for (const k of ['w', 'h', 'p', 'do']) q.delete(k);
   q.set('v', Date.now());
   document.write(p.split('|').map((x) => `<iframe width="${w}" height="${h}" src="./?mute&test&${q}#${x}"></iframe>`).join(''));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const f of document.querySelectorAll('iframe')) f.addEventListener('load', async () => {
+    const d = f.contentDocument;
+    if (!todo.length) return;
+    await sleep(2500);
+    for (const t of todo) {
+      if (t.startsWith('wait:')) await sleep(+t.slice(5));
+      else if (t.startsWith('key:')) d.dispatchEvent(new f.contentWindow.KeyboardEvent('keydown', { key: t.slice(4), bubbles: true }));
+      else d.querySelector(t)?.click();
+      await sleep(250);
+    }
+  });
 </script>
