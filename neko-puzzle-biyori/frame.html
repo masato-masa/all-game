@@ -1,20 +1,11 @@
 <!doctype html>
 <meta charset="utf-8"><title>画面の大きさの点検</title><meta name="robots" content="noindex">
-<!-- 点検用: スマホの大きさの枠でゲームを開く。?w=390&h=844&p=#の後ろ（| で区切ると横に並べる）&set=fresh|port|city|all|done|keep（done = 全部の面をクリア済み。どの面でも開ける）&coins=N&b=建物:段階,…&seen=forest,port -->
+<!-- 点検用: スマホの大きさの枠でゲームを開く。?w=390&h=844&p=#の後ろ（| で区切ると横に並べる）。
+     set・coins・b・area・seen・help はそのままゲームへ渡す（意味は src/shell/check-state.ts）。set を付けると、この端末のこのゲームの保存を置き換える -->
 <style>body{margin:0;background:#444;display:flex;flex-wrap:wrap;gap:4px}iframe{border:0;display:block;background:#fff}</style>
 <script>
-  const q = new URLSearchParams(location.search), get = (k, d) => q.get(k) ?? d, set = get('set', 'keep'), KEY = 'npb:meta';
-  const F = ['home', 'bakery', 'flowerbed', 'bookshop', 'school', 'field', 'station', 'onsen', 'zoo'], P = ['portstation', 'fishmarket', 'netshed', 'crane', 'sento'], C = ['subway', 'bank', 'itoffice', 'tower', 'theater'];
-  const all = (ids, n) => Object.fromEntries(ids.map((i) => [i, n]));
-  if (set !== 'keep') {
-    Object.keys(localStorage).filter((k) => k.startsWith('npb')).forEach((k) => localStorage.removeItem(k));
-    const b = { fresh: { home: 1 }, port: { ...all(F, 2), station: 3 }, city: { ...all(F, 4), ...all(P, 2), portstation: 3 }, all: all([...F, ...P, ...C], 7), done: all([...F, ...P, ...C], 7) }[set];
-    const G = ['nyandoku', 'meiro', 'irosagashi', 'nakama', 'karugamo', 'nukemichi', 'murezukuri', 'nagare', 'logic', 'animal', 'hikkoshi', 'penguin', 'jishaku', 'keito', 'ofuro', 'kage', 'suji', 'm1024', 'mirror'];
-    for (const x of get('b', '').split(',')) { const [id, n] = x.split(':'); if (n) b[id] = +n; if (n === '0') delete b[id]; } // 例 b=portstation:2,tower:0
-    const d = (n) => ({ quest: n, free: [] }), progress = set === 'done' ? Object.fromEntries(G.map((g) => [g, g === 'kage' ? { easy: d(12), normal: d(12), hard: d(11) } : { easy: d(100), normal: d(100), hard: d(100) }])) : {};
-    localStorage.setItem(KEY, JSON.stringify({ version: 2, coins: +get('coins', 5000), table: 3, buildings: b, progress, area: get('area', 'forest'), seenAreas: get('seen', '') ? get('seen').split(',') : set === 'all' || set === 'done' ? ['forest', 'port', 'city'] : ['forest'] }));
-  }
-  // 音の説明や遊びかたが最初に開くのを止めたいときは &help=0
-  if (get('help', '') === '0') ['animal', 'hikkoshi', 'penguin', 'jishaku', 'keito', 'ofuro', 'kage', 'suji', 'm1024', 'mirror'].forEach((i) => localStorage.setItem(`npb/${i}:help`, '1'));
-  document.write(get('p', '/').split('|').map((p) => `<iframe width="${+get('w', 390)}" height="${+get('h', 844)}" src="./?mute&test&v=${Date.now()}#${p}"></iframe>`).join(''));
+  const q = new URLSearchParams(location.search), w = +(q.get('w') ?? 390), h = +(q.get('h') ?? 844), p = q.get('p') ?? '/';
+  for (const k of ['w', 'h', 'p']) q.delete(k);
+  q.set('v', Date.now());
+  document.write(p.split('|').map((x) => `<iframe width="${w}" height="${h}" src="./?mute&test&${q}#${x}"></iframe>`).join(''));
 </script>
