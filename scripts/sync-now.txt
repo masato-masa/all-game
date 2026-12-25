@@ -45,3 +45,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-25 neko-puzzle-biyori 5ab28fb 設定シートの見た目
 2026-12-25 neko-puzzle-biyori 3cb4dc3 面の番号の言い方
 2026-12-25 neko-puzzle-biyori 8ab4c35 盤の高さ・町の歯車
+2026-12-25 neko-puzzle-biyori 70ffd4d 港町の下書きを冒険の港町に
