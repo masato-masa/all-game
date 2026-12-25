@@ -115,7 +115,6 @@ const sfx = {
   bump: () => tone(150, 0.06, 'sine', 0.1),
   undo: () => tone(420, 0.06, 'sine', 0.12),
   win: () => play('win'),
-  dead: () => play('conflict'),
 };
 
 // ---- Icons (shared-ui/tool-icons.mjs と、にゃんどく系のヘッダー丸アイコンを同じ形で) ------
@@ -301,13 +300,13 @@ function drawBoard() {
 let scene, state, ui = {};
 function reset() {
   seed = Number(params.get('seed')) || CONFIG.seed;
-  state = { t: 0, score: 0, gained: '', level: null, board: null, grid: null, history: [], moves: 0, anim: null, dead: false, cleared: false, clearAt: 0 };
+  state = { t: 0, score: 0, gained: '', level: null, board: null, grid: null, history: [], moves: 0, anim: null, cleared: false, clearAt: 0 };
 }
 function loadLevel(no) {
   const lv = LEVELS.find((l) => l.no === no) || LEVELS[0];
   const board = E.parseLevel(lv);
   state.level = lv; state.board = board; state.grid = E.gridFromTiles(board, lv.tiles);
-  state.history = []; state.moves = 0; state.anim = null; state.dead = false; state.cleared = false; state.clearAt = 0;
+  state.history = []; state.moves = 0; state.anim = null; state.cleared = false; state.clearAt = 0;
   state.score = 0; state.gained = '';
   save.last = lv.no; writeSave();
   events.push({ type: 'level', no: lv.no });
@@ -325,8 +324,7 @@ const NOTES = {};
 })();
 function setNote() {
   if (!ui.note) return;
-  ui.note.classList.toggle('warn', state.dead);
-  ui.note.textContent = state.dead ? 'もう 1024 は作れません。「もどす」で 1 手もどそう' : (NOTES[state.level.no] || `「${state.level.name}」`);
+  ui.note.textContent = NOTES[state.level.no] || `「${state.level.name}」`;
 }
 function refreshHud() {
   if (!ui.tiles) return;
@@ -334,24 +332,7 @@ function refreshHud() {
   ui.moves.textContent = String(state.moves);
   ui.undo.disabled = state.cleared || state.history.length === 0;
   ui.reset.disabled = state.cleared || state.moves === 0;
-  boardEl.classList.toggle('dead', state.dead);
   setNote();
-}
-let deadTimer = 0, deadToken = 0;
-function checkDead() {
-  clearTimeout(deadTimer);
-  const token = ++deadToken;
-  if (E.countTiles(state.grid) <= 1) return;
-  deadTimer = setTimeout(() => {
-    if (token !== deadToken || !state.board) return;
-    const r = E.solve(state.board, state.grid, tune.deadCap);
-    const dead = r.complete && !r.solvable;
-    if (dead !== state.dead) {
-      state.dead = dead;
-      if (dead) { sfx.dead(); events.push({ type: 'dead', moves: state.moves }); }
-      refreshHud();
-    }
-  }, 30);
 }
 function move(dir) {
   if (state.cleared) return;
@@ -369,26 +350,26 @@ function move(dir) {
     state.score = Math.max(state.score, top);
   } else sfx.slide();
   events.push({ type: 'move', dir, merged: merged.length, tiles: E.countTiles(state.grid) });
-  state.dead = false;
+ 
   if (E.countTiles(state.grid) === 1) { state.cleared = true; state.clearAt = state.t + tune.slideTime + tune.popTime + tune.clearDelay; }
   refreshHud();
-  checkDead();
+ 
 }
 function undo() {
   if (state.cleared || !state.history.length) return;
   state.anim = null;
   const h0 = state.history.pop();
-  state.grid = h0.grid; state.moves = h0.moves; state.dead = false;
+  state.grid = h0.grid; state.moves = h0.moves;
   sfx.undo(); events.push({ type: 'undo' });
-  refreshHud(); checkDead();
+  refreshHud();
 }
 function restart() {
   if (state.cleared || state.moves === 0) return;
   state.anim = null;
   state.history.push({ grid: state.grid, moves: state.moves }); // もどすで、やりなおす前に戻れる
-  state.grid = E.gridFromTiles(state.board, state.level.tiles); state.moves = 0; state.dead = false;
+  state.grid = E.gridFromTiles(state.board, state.level.tiles); state.moves = 0;
   sfx.undo(); events.push({ type: 'restart' });
-  refreshHud(); checkDead();
+  refreshHud();
 }
 function showClear() {
   const no = state.level.no, best = state.level.best;
@@ -501,7 +482,7 @@ const scenes = {
         hit.add(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp'));
       });
       boardEl.addEventListener('pointercancel', () => { start = null; });
-      fitBoard(); refreshHud(); checkDead();
+      fitBoard(); refreshHud();
     },
     update(dt) {
       state.t += dt;
