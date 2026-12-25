@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8"><title>画面の大きさの点検</title><meta name="robots" content="noindex">
+<!-- 点検用: スマホの大きさの枠でゲームを開く。?w=390&h=844&p=#の後ろ&set=fresh|port|city|all|keep&coins=N -->
+<style>body{margin:0;background:#444}iframe{border:0;display:block;background:#fff}</style>
+<script>
+  const q = new URLSearchParams(location.search), get = (k, d) => q.get(k) ?? d, set = get('set', 'keep'), KEY = 'npb:meta';
+  const F = ['home', 'bakery', 'flowerbed', 'bookshop', 'school', 'field', 'station', 'onsen', 'zoo'], P = ['portstation', 'fishmarket', 'netshed', 'crane', 'sento'], C = ['subway', 'bank', 'itoffice', 'tower', 'theater'];
+  const all = (ids, n) => Object.fromEntries(ids.map((i) => [i, n]));
+  if (set !== 'keep') {
+    Object.keys(localStorage).filter((k) => k.startsWith('npb')).forEach((k) => localStorage.removeItem(k));
+    const b = { fresh: { home: 1 }, port: { ...all(F, 2), station: 3 }, city: { ...all(F, 4), ...all(P, 2), portstation: 3 }, all: all([...F, ...P, ...C], 7) }[set];
+    localStorage.setItem(KEY, JSON.stringify({ version: 2, coins: +get('coins', 5000), table: 3, buildings: b, progress: {}, area: get('area', 'forest'), seenAreas: set === 'all' ? ['forest', 'port', 'city'] : ['forest'] }));
+  }
+  document.write(`<iframe width="${+get('w', 390)}" height="${+get('h', 844)}" src="./?mute&test&v=${Date.now()}#${get('p', '/')}"></iframe>`);
+</script>
