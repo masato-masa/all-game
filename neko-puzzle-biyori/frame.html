@@ -3,14 +3,29 @@
 <!-- 点検用: スマホの大きさの枠でゲームを開く。?w=390&h=844&p=#の後ろ（| で区切ると横に並べる）。
      set・coins・b・n・area・seen・help はそのままゲームへ渡す（意味は src/shell/check-state.ts）。set を付けると、この端末のこのゲームの保存を置き換える。
      do=順にやること（; で区切る。.hint-btn のように書けば押す、key:k ならキー、wait:800 なら待つ、swipe:300,0 なら盤の上を指で右へ 300px なぞって離す。
-       | で区切ると、並べた枠ごとに別のことをする） -->
-<style>body{margin:0;background:#444;display:flex;flex-wrap:wrap;gap:4px}iframe{border:0;display:block;background:#fff}</style>
+       | で区切ると、並べた枠ごとに別のことをする）
+     check=1 で、枠からはみ出した物・切れた文字・10px より小さい文字を、各枠の下に書き出す。 -->
+<style>body{margin:0;background:#444;display:flex;flex-wrap:wrap;gap:4px}iframe{border:0;display:block;background:#fff}pre{margin:0;padding:3px;font:10px/1.3 sans-serif;color:#fff;white-space:pre-wrap;word-break:break-all;box-sizing:border-box}</style>
 <script>
-  const q = new URLSearchParams(location.search), w = +(q.get('w') ?? 390), h = +(q.get('h') ?? 844), p = q.get('p') ?? '/';
+  const q = new URLSearchParams(location.search), w = +(q.get('w') ?? 390), h = +(q.get('h') ?? 844), p = q.get('p') ?? '/', check = q.has('check');
   const plans = (q.get('do') ?? '').split('|').map((x) => x.split(';').filter(Boolean));
-  for (const k of ['w', 'h', 'p', 'do']) q.delete(k);
+  for (const k of ['w', 'h', 'p', 'do', 'check']) q.delete(k);
   q.set('v', Date.now());
-  document.write(p.split('|').map((x) => `<iframe aria-hidden="true" width="${w}" height="${h}" src="./?mute&test&${q}#${x}"></iframe>`).join(''));
+  document.write(p.split('|').map((x) => `<div><iframe aria-hidden="true" width="${w}" height="${h}" src="./?mute&test&${q}#${x}"></iframe>${check ? `<pre style="width:${w}px"></pre>` : ''}</div>`).join(''));
+  const faults = (d) => {
+    const out = new Set(), name = (e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} 「${(e.textContent ?? '').trim().slice(0, 14)}」`;
+    const root = d.querySelector('.kit-screen') ?? d.body, foot = d.querySelector('.kit-screen .tools')?.getBoundingClientRect();
+    for (const e of root.querySelectorAll('*')) {
+      const r = e.getBoundingClientRect(), st = d.defaultView.getComputedStyle(e), text = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
+      if (!r.width || !r.height || st.visibility === 'hidden' || st.opacity === '0') continue;
+      if ((r.left < -1 || r.right > w + 1) && (text || /img|button|image/i.test(e.tagName))) out.add('横にはみ出し ' + name(e));
+      if (text && !(e instanceof d.defaultView.SVGElement) && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2) && st.overflow !== 'visible') out.add('切れている ' + name(e));
+      if (text && r.height < 9.5) out.add(`小さい字 ${r.height.toFixed(1)}px ` + name(e));
+      if (e.tagName === 'BUTTON' && (r.width < 32 || r.height < 32)) out.add(`小さいボタン ${r.width | 0}×${r.height | 0} ` + name(e));
+      if (foot && e.closest('.board-wrap') && r.bottom > foot.top + 1 && /img|svg|button/i.test(e.tagName)) out.add('下のボタンと重なり ' + name(e));
+    }
+    return [...out].slice(0, 6).join('\n') || '○';
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let finger = 100;
   const swipe = (f, dx, dy) => {
@@ -22,7 +37,6 @@
   };
   document.querySelectorAll('iframe').forEach((f, i) => f.addEventListener('load', async () => {
     const d = f.contentDocument, todo = plans[i] ?? plans[0];
-    if (!todo.length) return;
     await sleep(2500);
     for (const t of todo) {
       if (t.startsWith('wait:')) await sleep(+t.slice(5));
@@ -31,5 +45,6 @@
       else d.querySelector(t)?.click();
       await sleep(250);
     }
+    if (check) { await sleep(800); f.nextElementSibling.textContent = f.contentWindow.location.hash.slice(4) + '\n' + faults(d); }
   }));
 </script>
