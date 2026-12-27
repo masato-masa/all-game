@@ -10,7 +10,7 @@
   const plans = (q.get('do') ?? '').split('|').map((x) => x.split(';').filter(Boolean));
   for (const k of ['w', 'h', 'p', 'do']) q.delete(k);
   q.set('v', Date.now());
-  document.write(p.split('|').map((x) => `<iframe width="${w}" height="${h}" src="./?mute&test&${q}#${x}"></iframe>`).join(''));
+  document.write(p.split('|').map((x) => `<iframe aria-hidden="true" width="${w}" height="${h}" src="./?mute&test&${q}#${x}"></iframe>`).join(''));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let finger = 100;
   const swipe = (f, dx, dy) => {
