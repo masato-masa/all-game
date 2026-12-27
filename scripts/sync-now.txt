@@ -61,3 +61,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-27 neko-puzzle-biyori 13268d3 ねこパズル日和: 広告の仮の枠
 2026-12-27 neko-puzzle-biyori 89a92c9 ねこパズル日和: 低い画面の直し
 2026-12-27 neko-puzzle-biyori daf26ba ねこのひっこし: 寝ている猫とこわれもの箱
+2026-12-27 neko-puzzle-biyori ebe4e90 こわれもの箱の数字を大きく
