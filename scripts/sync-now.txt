@@ -82,3 +82,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-27 neko-puzzle-biyori 0f2270d 難しさ・コイン・ヒント
 2026-12-27 neko-puzzle-biyori 3d5ca42 ヒントで1手進む・おふろの10面と20面
 2026-12-27 neko-puzzle-biyori 7e96f1d 小さい画面の建物のパネル
+2026-12-28 neko-puzzle-biyori cc7edaa かげループ100面
