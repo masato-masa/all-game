@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>見本</title><meta name="robots" content="noindex">
+<!-- デザインの見本を撮るための枠。公開中のゲームを開いて look.css を上から当てるだけで、ゲームは変えない。?s=0|1（前半・後半の 2 画面）&m=0〜3 -->
+<style>body{margin:0;background:#fff;display:flex;gap:10px}iframe{border:0;width:390px;height:844px}</style>
+<script>
+  const q = new URLSearchParams(location.search), m = q.get('m') ?? '0';
+  const all = [['karugamo', '#/m/karugamo/play/9'], ['mirror', '#/m/mirror/play/109'], ['karugamo', '#/m/karugamo/play/9', 'k'], ['', '#/quest']];
+  const pick = all.slice(+(q.get('s') ?? 0) * 2).slice(0, 2);
+  setTimeout(() => pick.forEach(([g, h, key]) => {
+    const f = document.createElement('iframe');
+    f.onload = async () => {
+      const d = f.contentDocument, w = f.contentWindow;
+      d.documentElement.className = 'm' + m; d.documentElement.dataset.g = g;
+      if (m !== '0') d.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&display=swap">');
+      const css = m === '0' ? '' : (await (await fetch('look.css')).text()).replace(/url\(/g, 'url(' + new URL('./', location.href));
+      const put = () => { let s = d.getElementById('mihon'); if (!s) { s = d.createElement('style'); s.id = 'mihon'; s.textContent = css; } if (d.body.lastElementChild !== s) d.body.append(s); };
+      put(); setInterval(put, 200);
+      await new Promise((r) => setTimeout(r, 2500));
+      if (key) d.dispatchEvent(new w.KeyboardEvent('keydown', { key, bubbles: true }));
+    };
+    f.src = '../neko-puzzle-biyori/?mute&test&set=done&help=0&coins=900&v=' + Date.now() + h;
+    document.body.append(f);
+  }), 3000);
+</script>
