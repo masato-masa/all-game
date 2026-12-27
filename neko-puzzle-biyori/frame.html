@@ -11,7 +11,7 @@
   const plans = (q.get('do') ?? '').split('|').map((x) => x.split(';').filter(Boolean));
   for (const k of ['w', 'h', 'p', 'do', 'check']) q.delete(k);
   q.set('v', Date.now());
-  document.write(p.split('|').map((x) => `<div><iframe aria-hidden="true" width="${w}" height="${h}" src="./?mute&test&${q}#${x}"></iframe>${check ? `<pre style="width:${w}px"></pre>` : ''}</div>`).join(''));
+  document.write(p.split('|').map((x) => `<div><iframe aria-hidden="true" width="${w}" height="${h}" ${check ? 'data-src' : 'src'}="./?mute&test&${q}#${x}"></iframe>${check ? `<pre style="width:${w}px"></pre>` : ''}</div>`).join(''));
   const faults = (d) => {
     const out = new Set(), name = (e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} 「${(e.textContent ?? '').trim().slice(0, 14)}」`;
     const root = d.querySelector('.kit-screen') ?? d.body, foot = d.querySelector('.kit-screen .tools')?.getBoundingClientRect();
@@ -35,7 +35,9 @@
     for (let k = 1; k <= 12; k++) fire('pointermove', k / 12);
     fire('pointerup', 1);
   };
+  if (check) setTimeout(() => document.querySelectorAll('iframe').forEach((f) => { f.src = f.dataset.src; }), 4000); // 点検の道具が先に全部の枠を読み上げないように、少し待ってから開く
   document.querySelectorAll('iframe').forEach((f, i) => f.addEventListener('load', async () => {
+    if (check && !f.src) return;
     const d = f.contentDocument, todo = plans[i] ?? plans[0];
     await sleep(2500);
     for (const t of todo) {
