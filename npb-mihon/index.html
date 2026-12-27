@@ -11,7 +11,7 @@
       const d = f.contentDocument, w = f.contentWindow;
       d.documentElement.className = 'm' + m; d.documentElement.dataset.g = g;
       if (m !== '0') d.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&display=swap">');
-      const css = m === '0' ? '' : (await (await fetch('look.css')).text()).replace(/url\(/g, 'url(' + new URL('./', location.href));
+      const css = m === '0' ? '' : (await (await fetch('look.css?' + Date.now())).text()).replace(/url\(/g, 'url(' + new URL('./', location.href));
       const put = () => { let s = d.getElementById('mihon'); if (!s) { s = d.createElement('style'); s.id = 'mihon'; s.textContent = css; } if (d.body.lastElementChild !== s) d.body.append(s); };
       put(); setInterval(put, 200);
       await new Promise((r) => setTimeout(r, 2500));
