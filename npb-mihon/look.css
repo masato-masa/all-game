@@ -57,3 +57,19 @@ html:is(.m2,.m3) .npb-list-head { padding-left: 18px; padding-right: 18px; }
 .m3 .npb-list-main, .m3 .npb-area-tabs { padding-left: 26px; padding-right: 26px; }
 .m2 .npb-list-main, .m2 .npb-area-tabs { padding-left: 24px; padding-right: 24px; }
 .m2 .npb-list-foot { margin: 0 30px 40px; padding: 8px 0 0; } .m2 .npb-list-head { padding-top: 60px; }
+/* 直し */
+html:is(.m2,.m3) :is(.sheet-btn, .npb-big-btn, .npb-stage-btn, .npb-area-tab) { line-height: 0 !important; }
+html.m3 .npb-list-foot { margin: 0 20px 34px; border: 30px solid transparent; border-image: url(toy-card.webp) 90 80 90 80 fill / 38px stretch; padding: 0; filter: drop-shadow(0 6px 10px rgb(30 50 10 / .35)); }
+html.m2 .npb-list-foot { margin: 0 20px 44px; border: solid transparent; border-width: 34px 24px 26px; border-image: url(book-card.webp) 90 80 90 80 fill / 38px stretch; padding: 0; }
+html:is(.m2,.m3) .npb-list-foot .npb-big-btn { margin-top: 8px; }
+html:is(.m2,.m3) .npb-quest-grid { max-height: 400px; }
+html:is(.m2,.m3)[data-g=mirror] .kit-card { background: #33202b !important; }
+html.m3 .kit-card { border-radius: 6px; }
+html.m2 .kit-card::before { border-image-repeat: round; }
+html.m2 .stat { background: rgb(255 253 246 / .94) !important; border: 1.5px solid #c9a77a !important; border-radius: 12px 9px 13px 8px !important; }
+html.m2 .npb-list-head { padding-top: 66px; }
+html.m2 .npb-area-tab, html.m2 .npb-stage-btn { line-height: 1.2 !important; }
+html.m3 :is(.icon-btn, .tool) { color: #7a4315 !important; }
+html.m3 :is(.icon-btn, .tool) svg { color: #7a4315; }
+html.m3 .tool:disabled, html.m3 .tool:disabled svg { color: #c4934f !important; }
+html.m1 .npb-qcard { padding: 6px; }
