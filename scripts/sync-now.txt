@@ -59,3 +59,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-27 neko-puzzle-biyori c31487c ねこパズル日和: 街を1画面に固定、テスト用をホーム右下へ
 2026-12-27 neko-puzzle-biyori 36e7850 ねこパズル日和: 行き先の絵の見せる位置
 2026-12-27 neko-puzzle-biyori 13268d3 ねこパズル日和: 広告の仮の枠
+2026-12-27 neko-puzzle-biyori 89a92c9 ねこパズル日和: 低い画面の直し
