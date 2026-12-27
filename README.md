@@ -18,6 +18,9 @@ Claude が自走で作った試作は別の棚「追加ゲーム棚」に分け�
 | ねこパズル日和 | ひとりで考える論理パズル | リリース予定 | 2026-12-18 | https://masato-masa.github.io/all-game/neko-puzzle-biyori/ | [neko-puzzle-biyori](https://github.com/masato-masa/neko-puzzle-biyori) |
 | にゃんこロジック | ひとりで考える論理パズル | ねこパズル日和に搭載 | 2026-12-08 | https://masato-masa.github.io/all-game/nyanko-logic/ | [nyanko-logic](https://github.com/masato-masa/nyanko-logic) |
 | ねこのおふろ | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/all-game/neko-ofuro/ | [neko-ofuro](https://github.com/masato-masa/neko-ofuro) |
+| ねこのみはらし | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/all-game/neko-miharashi/ | [neko-miharashi](https://github.com/masato-masa/neko-miharashi) |
+| ひとりにゃん | ひとりで考える論理パズル | 公開中 | 2026-11-30 | https://masato-masa.github.io/all-game/hitori-nyan/ | [hitori-nyan](https://github.com/masato-masa/hitori-nyan) |
+| にゃんつなぎ | ひとりで考える論理パズル | 公開中 | 2026-11-29 | https://masato-masa.github.io/all-game/nyan-tsunagi/ | [nyan-tsunagi](https://github.com/masato-masa/nyan-tsunagi) |
 | じしゃくにゃん | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/all-game/jishaku-nyan/ | [jishaku-nyan](https://github.com/masato-masa/jishaku-nyan) |
 | けいとほどき | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/all-game/keito-hodoki/ | [keito-hodoki](https://github.com/masato-masa/keito-hodoki) |
 | ペンギンすべり | すべる・動かす・ならべる | 公開中 | 2026-11-29 | https://masato-masa.github.io/all-game/penguin-slide/ | [penguin-slide](https://github.com/masato-masa/penguin-slide) |
@@ -49,7 +52,7 @@ data URI として HTML に埋め込んである（外部リクエストはフ�
 
 ## 棚の中のゲームを最新にする
 
-外のリポジトリから作るゲーム（`scripts/games.txt` の 22 本）は、`scripts/sync-games.sh` で作り直して写す。
+外のリポジトリから作るゲーム（`scripts/games.txt` の 31 本）は、`scripts/sync-games.sh` で作り直して写す。
 
 ```bash
 bash scripts/sync-games.sh            # 全部（4 本ずつ並べて。JOBS=6 などで変えられる）
