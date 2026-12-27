@@ -22,6 +22,9 @@ mirror-glow        mirror-glow        vite     -
 math-puzzle        math-puzzle        ghpages  gh-pages
 nezumi-nukemichi   nezumi-nukemichi   vite     -
 neko-ofuro         neko-ofuro         vite     -
+neko-miharashi     neko-miharashi     vite     -
+hitori-nyan        hitori-nyan        vite     -
+nyan-tsunagi       nyan-tsunagi       vite     -
 jishaku-nyan       jishaku-nyan       vite     -
 keito-hodoki       keito-hodoki       vite     -
 penguin-slide      penguin-slide      vite     -
