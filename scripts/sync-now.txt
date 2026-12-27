@@ -85,3 +85,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-28 neko-puzzle-biyori cc7edaa かげループ100面
 2026-12-28 neko-puzzle-biyori 7408445 かげループの細長い盤
 2026-12-28 neko-puzzle-biyori 04c82c2 絵の描き直し
+2026-12-28 neko-puzzle-biyori 8389005 町の猫・建つ場面・手ほどき・きょうの3問
