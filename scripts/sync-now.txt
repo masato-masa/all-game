@@ -69,3 +69,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-27 neko-puzzle-biyori 3803475 序盤の難しさをなだらかに並べ直し、毛糸ほどきの101面からを追加
 2026-12-27 neko-puzzle-biyori ba0a1fd ステージ選択を20面ずつにし、小さい画面のはみ出しを直す
 2026-12-27 neko-puzzle-biyori 10b27bd 建物のパネルの言葉を直す
+2026-12-27 neko-puzzle-biyori a25a7d4 知らせの言葉を直す
