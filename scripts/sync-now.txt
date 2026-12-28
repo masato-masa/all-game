@@ -122,3 +122,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-29 neko-puzzle-biyori f7f831d コインをなくし、クリアの札をパズル主役に
 2026-12-29 neko-puzzle-biyori 6ad804b 最短クリアの面に王冠
 2026-12-29 neko-puzzle-biyori 1f99dd1 小さい画面のクリアの札
+2026-12-29 neko-puzzle-biyori 40ff867 王冠と小さい画面の仕上げ
