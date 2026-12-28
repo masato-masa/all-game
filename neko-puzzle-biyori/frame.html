@@ -4,14 +4,18 @@
      set・coins・b・n・area・seen・help はそのままゲームへ渡す（意味は src/shell/check-state.ts）。set を付けると、この端末のこのゲームの保存を置き換える。
      do=順にやること（; で区切る。.hint-btn のように書けば押す、key:k ならキー、wait:800 なら待つ、swipe:300,0 なら盤の上を指で右へ 300px なぞって離す。
        | で区切ると、並べた枠ごとに別のことをする）
+     phone=app|home と sat=59&sab=34 で、iPhone の画面の上（時計・切り欠き）と下のバーをまねて重ねる。app=アプリ（絵が端まで）、home=ホーム画面に置いた Web 版（時計の後ろは iPhone が塗る）。
      check=1 で、枠からはみ出した物・切れた文字・10px より小さい文字を、各枠の下に書き出す。 -->
-<style>body{margin:0;background:#444;display:flex;flex-wrap:wrap;gap:4px}iframe{border:0;display:block;background:#fff}pre{margin:0;padding:3px;font:10px/1.3 sans-serif;color:#fff;white-space:pre-wrap;word-break:break-all;box-sizing:border-box}</style>
+<style>body{margin:0;background:#444;display:flex;flex-wrap:wrap;gap:4px}iframe{border:0;display:block;background:#fff}div.phone{position:relative}.phone i{position:absolute;pointer-events:none;font:600 16px/1 -apple-system,Helvetica,Arial,sans-serif;color:#000}.phone .time{left:0;right:0;top:0;box-sizing:border-box;padding:8px 24px 0 34px;display:flex;align-items:center;justify-content:space-between}.phone .isle{left:50%;top:11px;width:122px;height:36px;margin-left:-61px;border-radius:18px;background:#000}.phone .bar{left:50%;bottom:8px;width:138px;height:5px;margin-left:-69px;border-radius:3px;background:#000}pre{margin:0;padding:3px;font:10px/1.3 sans-serif;color:#fff;white-space:pre-wrap;word-break:break-all;box-sizing:border-box}</style>
 <script>
   const q = new URLSearchParams(location.search), w = +(q.get('w') ?? 390), h = +(q.get('h') ?? 844), p = q.get('p') ?? '/', check = q.has('check');
   const plans = (q.get('do') ?? '').split('|').map((x) => x.split(';').filter(Boolean));
   for (const k of ['w', 'h', 'p', 'do', 'check']) q.delete(k);
+  const phone = q.get('phone'), sat = phone ? +(q.get('sat') ?? 59) : 0, sab = +(q.get('sab') ?? 34), band = phone === 'home' ? sat : 0;
+  if (phone) { q.set('sat', phone === 'home' ? 0 : sat); q.set('sab', sab); }
+  const bars = phone ? `<i class="time" style="height:${sat}px">9:41<svg width="${sat > 40 ? 62 : 40}" height="13" viewBox="0 0 62 13"><path d="M0 8h3v5H0zM5 6h3v7H5zM10 3h3v10h-3zM15 0h3v13h-3zM34 2h22a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H34a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zM60 5h2v4h-2z"/></svg></i>${sat > 40 ? '<i class="isle"></i>' : ''}${sab ? '<i class="bar"></i>' : ''}` : '';
   q.set('v', Date.now());
-  document.write(p.split('|').map((x) => `<div><iframe aria-hidden="true" width="${w}" height="${h}" ${check ? 'data-src' : 'src'}="./?mute&test&${q}#${x}"></iframe>${check ? `<pre style="width:${w}px"></pre>` : ''}</div>`).join(''));
+  document.write(p.split('|').map((x) => `<div class="phone" style="width:${w}px;padding-top:${band}px"><iframe aria-hidden="true" width="${w}" height="${h - band}" ${check ? 'data-src' : 'src'}="./?mute&test&${q}#${x}"></iframe>${bars}${check ? `<pre style="width:${w}px"></pre>` : ''}</div>`).join(''));
   const faults = (d) => {
     const out = new Set(), name = (e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} 「${(e.textContent ?? '').trim().slice(0, 14)}」`;
     const root = d.querySelector('.kit-screen') ?? d.body, foot = d.querySelector('.kit-screen .tools')?.getBoundingClientRect();
@@ -40,6 +44,7 @@
     if (check && !f.src) return;
     const d = f.contentDocument, todo = plans[i] ?? plans[0];
     await sleep(2500);
+    if (band) setInterval(() => { f.parentNode.style.background = d.querySelector('meta[name="theme-color"]').content; }, 300);
     for (const t of todo) {
       if (t.startsWith('wait:')) await sleep(+t.slice(5));
       else if (t.startsWith('swipe:')) { swipe(f, ...t.slice(6).split(',').map(Number)); await sleep(30); continue; }
@@ -47,6 +52,6 @@
       else d.querySelector(t)?.click();
       await sleep(250);
     }
-    if (check) { await sleep(800); f.nextElementSibling.textContent = f.contentWindow.location.hash.slice(4) + '\n' + faults(d); }
+    if (check) { await sleep(800); f.parentNode.querySelector('pre').textContent = f.contentWindow.location.hash.slice(4) + '\n' + faults(d); }
   }));
 </script>
