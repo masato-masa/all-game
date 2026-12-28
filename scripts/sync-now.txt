@@ -118,3 +118,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-28 neko-puzzle-biyori 71c95c0 テスト用の画面の記録を 1 行に
 2026-12-29 neko-puzzle-biyori ff63695 建物を2つずつ開くように
 2026-12-29 neko-puzzle-biyori 39e7936 次の建物の条件の折り返し
+2026-12-29 neko-puzzle-biyori 93c82f2 クリアの札の折り返し
