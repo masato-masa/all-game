@@ -101,3 +101,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-28 neko-puzzle-biyori 3866832 ねこパズル日和: きょうの3問をその日に自動で作る形に
 2026-12-28 neko-puzzle-biyori 54812d9 港町と都会の曲
 2026-12-28 neko-puzzle-biyori 0c7d757 初めての人の案内の続き、でかけるの鍵、設定の追加、ゲーム棚へ戻るの移動
+2026-12-28 neko-puzzle-biyori 0f0ccd2 でかけるの条件の文を直す
