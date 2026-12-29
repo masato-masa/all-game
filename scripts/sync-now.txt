@@ -126,3 +126,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-29 neko-puzzle-biyori 2182d89 森の建つ順・専用アイコン・移動の画面・町の名前
 2026-12-29 neko-puzzle-biyori c61ba5f 時計の後ろのもやを外す
 2026-12-29 neko-puzzle-biyori 21a1639 なかまあつめの猫の色をボタンもそろえる
+2026-12-29 neko-puzzle-biyori 4a4f14a 時計の後ろの帯を消す（アプリ版）
