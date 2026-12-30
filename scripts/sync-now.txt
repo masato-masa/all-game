@@ -131,3 +131,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-29 neko-puzzle-biyori b2ea714 ぬけみちの交互の動き・面の片付け・広告の間隔
 2026-12-29 neko-puzzle-biyori 9f94ddc ぬけみちの手ほどきの文
 2026-12-30 neko-puzzle-biyori e2de93f 景色を画面いっぱいに・都会の建物を敷地に・丸ボタンの色
+2026-12-30 neko-puzzle-biyori 688eb97 みはらし・ひとりにゃん・にゃんつなぎを追加（22 本）
