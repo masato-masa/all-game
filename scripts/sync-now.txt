@@ -136,3 +136,4 @@ kage-loop 92ddf30 2026-12-16T15:33:56Z
 2026-12-30T06:13:14Z neko-puzzle-biyori ひとりにゃんの試し版
 2026-12-30T06:17:10Z neko-puzzle-biyori 試し版の見た目
 2026-12-31T00:59:25Z neko-puzzle-biyori 試し版の入れ替え
+2026-12-31T01:35:32Z neko-puzzle-biyori 試し版を外す
