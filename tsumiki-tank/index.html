@@ -32,7 +32,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=ff50c47"></script>
+<script src="config.js?v=8becab7"></script>
 <script>
 'use strict';
 // ニャンク: drive a cat tank across a meadow, ring bells off the rocks and cut through the grass until
@@ -948,17 +948,16 @@ function shopCards() { // seven tanks under the big card: four, then three in th
   const top = topPad + 680, w = 164, h = 200, gap = 10;
   return TANKS.map((q, i) => ({ q, x: W / 2 + (i < 4 ? i - 1.5 : i - 5) * (w + gap), y: top + Math.floor(i / 4) * (h + 14), w, h }));
 }
-// What a tank can do: speeds as a grade (GRADES in config.js), the bell by its kind (never how often it bounces), no endurance row. say = [better, worse] in a word.
+// What a tank can do, its own values only (user, 2027-01-01: 「その機体のだけ書くように。同じとか高いとか不要」): speeds as
+// a grade (GRADES in config.js), the bell by its colour. No comparison, no bounces, no endurance row.
 function specs(id) {
-  const q = tankOf(id), fast = ['速い', '遅い'], many = ['多い', '少ない'];
-  const grade = (kind, v) => { const g = GRADES[kind], i = g.filter(([, from]) => v >= from).length - 1; return { v: i, s: g[i][0], unit: '', say: fast }; }; // compared by grade, so ▲▼ always matches the words
-  const count = (v, unit) => ({ v, s: `${v}`, unit, say: many });
+  const q = tankOf(id), grade = (kind, v) => GRADES[kind].filter(([, from]) => v >= from).pop()[0];
   return [
-    { label: '移動の速さ', ...grade('move', q.speed ?? tune.player_speed) },
-    { label: '鈴が飛ぶ速さ', ...grade('bell', bellSpeed(q.bell)) },
-    { label: '連射の速さ', ...grade('rate', 1 / (q.fire_cd ?? tune.player_fire_cd)) },
-    { label: '同時に撃てる鈴の数', ...count(q.shots ?? tune.player_shots, '個') },
-    { label: '撃つ鈴', bell: q.bell, s: `${BELLS[q.bell].kind}・${BELLS[q.bell].ricochet}` },
+    { label: '移動の速さ', s: grade('move', q.speed ?? tune.player_speed) },
+    { label: '鈴が飛ぶ速さ', s: grade('bell', bellSpeed(q.bell)) },
+    { label: '連射の速さ', s: grade('rate', 1 / (q.fire_cd ?? tune.player_fire_cd)) },
+    { label: '同時に撃てる鈴の数', s: `${q.shots ?? tune.player_shots}個` },
+    { label: '撃つ鈴', s: `${BELLS[q.bell].kind}の鈴`, bell: q.bell },
   ];
 }
 function tapTank(q) { // one you own: get on. one you don't: look at it, the big button buys it
@@ -1646,31 +1645,18 @@ function drawPurse() {
 function drawShop() {
   textStroke('戦車', W / 2, topPad + 54, 50, '#fffdf2', INK, 10);
   drawPurse();
-  // the one you are looking at, beside the one you ride now
-  const q = tankOf(shop.sel), cmp = saved.tank !== q.id, top = topPad + 98, h = 466, L = W / 2 - 300, R = W / 2 + 294;
+  // the one you are looking at
+  const q = tankOf(shop.sel), top = topPad + 98, h = 466, L = W / 2 - 300, R = W / 2 + 294;
   drawPlaque(W / 2, top + h / 2, 690, h);
   drawTank(L + 62, top + 92, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.3, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.5, PLAYER_COL, 116, { player: true, coat: 'player', tank: q.id, rat: 0.6, t: sceneT });
   text(q.name, L + 144, top + 66, 40, INK, 'left', 900);
   textLines(q.note, L + 144, top + 112, 26, '#a0452a', 'left', 462, 900);
-  const now = specs(saved.tank), y0 = top + 184, xOld = R - 278, xNew = R - 232;
-  if (cmp) { text(`今の${tankOf(saved.tank).name}`, xOld + 12, y0, 23, OLIVE, 'right', 800); text('→', xOld + 29, y0, 23, OLIVE, 'center', 900); text(q.name, xNew, y0, 23, OLIVE, 'left', 800); }
-  specs(q.id).forEach((r, i) => {
-    const y = y0 + 40 + i * 42, d = Math.sign(r.v - now[i].v);
-    if (i % 2 === 0) { ctx.fillStyle = 'rgba(111,138,69,0.13)'; rrect(L - 8, y - 21, R - L + 16, 42, 10); ctx.fill(); }
-    text(r.label, L + 2, y + 1, 26, INK, 'left', 800);
-    if (r.bell) { // the bell itself beside its words
-      const spot = (b, right, x) => { ctx.font = `900 24px ${FONT}`; const w = ctx.measureText(b.s).width, x0 = right ? x - w : x + 32; drawBellAt(x0 - 17, y, 12, b.bell, Math.PI / 2); text(b.s, x0, y + 1, 24, right && cmp ? OLIVE : INK, 'left', 900); };
-      if (!cmp) { spot(r, true, R); return; }
-      spot(now[i], true, xOld + 12); text('→', xOld + 29, y + 1, 23, OLIVE, 'center', 900); spot(r, false, xNew);
-      if (r.bell === now[i].bell) text('同じ', R, y + 1, 24, '#8c8467', 'right', 800);
-      return;
-    }
-    if (cmp) { text(now[i].s, xOld + 12, y + 1, 26, OLIVE, 'right', 800); text('→', xOld + 29, y + 1, 23, OLIVE, 'center', 900); }
-    const x = cmp ? xNew : R - 150; text(r.s, x, y + 1, 30, INK, 'left', 900);
-    text(r.unit, x + ctx.measureText(r.s).width + 4, y + 2, 23, INK, 'left', 800);
-    if (!cmp) return;
-    if (!d) { text('同じ', R, y + 1, 24, '#8c8467', 'right', 800); return; }
-    text(`${d > 0 ? '▲' : '▼'}${r.say[d > 0 ? 0 : 1]}`, R, y + 1, 25, d > 0 ? '#2f7a2a' : '#b5372a', 'right', 900);
+  specs(q.id).forEach((r, i) => { // one column of values, the bell's picture just before its name
+    const y = top + 199 + i * 50, x = R - 176;
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(111,138,69,0.13)'; rrect(L - 8, y - 25, R - L + 16, 50, 12); ctx.fill(); }
+    text(r.label, L + 10, y + 1, 29, INK, 'left', 800);
+    if (r.bell) drawBellAt(x - 22, y, 14, r.bell, Math.PI / 2);
+    text(r.s, x, y + 1, 31, INK, 'left', 900);
   });
   for (const c of shopCards()) {
     const t = c.q, own = saved.tanks.includes(t.id), on = saved.tank === t.id, sel = shop.sel === t.id, x = c.x - c.w / 2, cy = c.y - c.h / 2;

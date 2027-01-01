@@ -46,15 +46,15 @@ window.CONFIG = {
 // call = brings in a 子猫 every so often (max at once); beat the caller and the ones it called go home too
 // coat = how it is painted. speed in cells per second, cd seconds between shots.
 // The bells. silver: normal speed, no bounce. gold: normal speed, bounces once.
-// burning silver: fast, no bounce. burning gold: fast, bounces once. kind + ricochet are the words on screen: never
+// burning silver: fast, no bounce. burning gold: fast, bounces once. kind is the word the shop uses (金の鈴): never
 // say how many times a bell bounces (user, 2027-01-01: 「球が跳ね返る回数は書かないで」). (user, 2026-12-15:
 // 「同じ見た目の弾は同じ効果にしたい」) Speeds come from bell_speed / bell_fast_speed.
 window.BELLS = {
-  silver:      { name: '銀の鈴',      fast: false, bounces: 0, kind: '銀', ricochet: '跳ね返らない', note: '普通の速さ・跳ね返らない' },
-  gold:        { name: '金の鈴',      fast: false, bounces: 1, kind: '金', ricochet: '跳ね返る', note: '普通の速さ・跳ね返る' },
-  fire_silver: { name: '燃える銀の鈴', fast: true,  bounces: 0, kind: '銀', ricochet: '跳ね返らない', note: '速い・跳ね返らない' },
-  fire_gold:   { name: '燃える金の鈴', fast: true,  bounces: 1, kind: '金', ricochet: '跳ね返る', note: '速い・跳ね返る' },
-  pink:        { name: '桃色の鈴',   fast: false, bounces: 2, kind: '桃', ricochet: 'よく跳ね返る', note: '普通の速さ・よく跳ね返る' }, // 2027-01-01, only the 跳弾型
+  silver:      { name: '銀の鈴',      fast: false, bounces: 0, kind: '銀', note: '普通の速さ・跳ね返らない' },
+  gold:        { name: '金の鈴',      fast: false, bounces: 1, kind: '金', note: '普通の速さ・跳ね返る' },
+  fire_silver: { name: '燃える銀の鈴', fast: true,  bounces: 0, kind: '銀', note: '速い・跳ね返らない' },
+  fire_gold:   { name: '燃える金の鈴', fast: true,  bounces: 1, kind: '金', note: '速い・跳ね返る' },
+  pink:        { name: '桃の鈴',     fast: false, bounces: 2, kind: '桃', note: '普通の速さ・よく跳ね返る' }, // 2027-01-01, only the 跳弾型
 };
 
 window.KINDS = {
