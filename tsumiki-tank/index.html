@@ -1,16 +1,17 @@
 <!doctype html>
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
-<!-- Question: 縦持ちのiPhoneで、片手の移動とタップ射撃だけで、草原の ねこタンクの すず合戦が気持ちよく遊べるか -->
-<!-- Date: 2026-12-15 -->
+<!-- ニャンク (ニャンとタンク; ねこタンク until 2027-01-01) -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ニャンク">
+<meta name="application-name" content="ニャンク">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#2f4a25">
-<title>ねこタンク</title>
+<title>ニャンク</title>
 <style>
   html, body { margin: 0; height: 100%; background: #2f4a25; overflow: hidden; overscroll-behavior: none;
     touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
@@ -31,11 +32,11 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=2536094"></script>
+<script src="config.js?v=2087e5e"></script>
 <script>
 'use strict';
-// ねこタンク: drive a cat tank across a meadow, ring bells off the rocks, cut through the grass and
-// pounce over streams until every rival cat tank gives up. Portrait phone: a finger that slides
+// ニャンク: drive a cat tank across a meadow, ring bells off the rocks and cut through the grass until
+// every rival cat tank gives up. 200 stages, eight tanks to buy with にぼし. Portrait phone: a finger that slides
 // anywhere drives, a tap fires a bell at the tapped spot.
 // Art: ChatGPT-made images in assets/ (2026-12-15): cats, rocks, grass, stubble, water, bells, にぼし,
 // effects, the meadow, the fence, the title board, cards and buttons. Small flashes and sparkles are still code. Each drawing falls back to code
@@ -48,8 +49,9 @@ function art(name) {
   }
   return ART[name];
 }
-const ART_LIST = ['player', 'sleepy', 'tabby', 'calico', 'fluffy', 'tuxedo', 'siamese', 'kitten']
+const ART_LIST = ['player', 'sleepy', 'tabby', 'calico', 'fluffy', 'tuxedo', 'siamese', 'kitten', 'lid', 'mother']
   .flatMap(n => [`spr_cat_${n}_cart`, `spr_cat_${n}_head`])
+  .concat(TANKS.filter(t => t.price).flatMap(t => [`spr_tank_${t.id}_cart`, `spr_tank_${t.id}_head`]), ['spr_cat_sleepy_head_awake', 'spr_lid', 'spr_bell_pink'])
   .concat(['env_rock_1', 'env_rock_2', 'env_rock_3', 'env_grass_full', 'env_grass_half', 'env_grass_low', 'env_stubble', 'env_stream_water'])
   .concat(['spr_bell_silver', 'spr_bell_gold', 'spr_bell_fire_silver', 'spr_bell_fire_gold', 'spr_niboshi', 'fx_puff',
     'fx_fur_1', 'fx_fur_2', 'fx_fur_3', 'fx_leaf_1', 'fx_leaf_2', 'fx_leaf_3', 'env_meadow', 'env_fence_corner', 'env_fence_post', 'env_fence_rail_h', 'env_fence_rail_v',
@@ -83,7 +85,7 @@ const STEP = 1 / 60;            // simulation step in seconds; motion is per sec
 const W = 720; let H = 1280;    // logical size; H grows to fill a tall phone
 const PIXEL = false;
 const FONT = '"Hiragino Maru Gothic ProN","Hiragino Sans","M PLUS Rounded 1c","Noto Sans JP","Yu Gothic",sans-serif';
-const TITLE = 'ねこタンク';
+const TITLE = 'ニャンク';
 const CONTROLS = [ // shown on the how-to page
   ['がめんの どこでも', 'おして ずらす', 'その むきへ はしる'],
   ['がめんの どこでも', 'ポンと タップ', 'その ばしょへ うつ'],
@@ -295,44 +297,55 @@ function sfx(n) { if (!audio || muted) return; try { SFX[n](); } catch (_) {} }
 let scene, sceneT = 0, state, run, howPage = 0, howFrom = 'title', pressedBtn = null, hudPop = 0, cardPop = { id: '', t: 0 };
 const easeBack = t => { t = Math.min(1, Math.max(0, t)); if (REDUCED) return 1 - (1 - t) ** 3; const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
 const easeOut = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
-const SAVE_KEY = 'neko-tank-v1'; // new save: the parts and stages are new
+const SAVE_KEY = 'neko-tank-v1';
+// best: the furthest stage open. tank/tanks: the one you ride and the ones you own. marks[stage] = 1 cleared, 2 ノーミス, 4 はやわざ.
 function loadSave() {
   let d = null; try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (_) {}
   d = d || {};
-  d.best = d.best || 0; d.fish = d.fish || 0;
-  d.owned = d.owned || {}; d.equip = d.equip || {};
-  const renamed = { big: 'fast', bounce: 'fire' }; // gun parts renamed when bells got one look each
-  if (d.owned.gun) d.owned.gun = d.owned.gun.map(id => renamed[id] || id);
-  if (renamed[d.equip.gun]) d.equip.gun = renamed[d.equip.gun];
-  for (const slot of Object.keys(PARTS)) {
-    d.owned[slot] = d.owned[slot] || [PARTS[slot][0].id];
-    if (!d.equip[slot] || !d.owned[slot].includes(d.equip[slot])) d.equip[slot] = PARTS[slot][0].id;
+  d.best = clamp(Math.floor(d.best) || 1, 1, STAGES.length); d.fish = Math.max(0, Math.floor(d.fish) || 0);
+  if (d.v !== 2) { // the garage became a tank shop (2027-01-01): pay the old parts back, once, and keep the stages
+    let back = 0;
+    for (const slot of Object.keys(OLD_PARTS)) for (const id of new Set((d.owned && d.owned[slot]) || []))
+      back += OLD_PARTS[slot][{ big: 'fast', bounce: 'fire' }[id] || id] || 0;
+    d.fish += back; d.refund = back;
+    if (d.cleared) d.best = Math.max(d.best, 51); // all 50 of the old stages were cleared
+    d.marks = {}; for (let i = 0; i < d.best - 1; i++) d.marks[i] = 1;
+    delete d.owned; delete d.equip; delete d.cleared; d.v = 2;
   }
+  d.marks = d.marks || {};
+  d.tanks = (d.tanks || []).filter(id => TANKS.some(t => t.id === id));
+  if (!d.tanks.includes('std')) d.tanks.unshift('std');
+  if (!d.tanks.includes(d.tank)) d.tank = 'std';
   return d;
 }
 function save(d) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (_) {} }
-let saved = loadSave();
+let saved = loadSave(); save(saved);
 if (saved.mute) setMuted(true); // the sound switch stays as it was left
 const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (REDUCED && saved.calm === undefined) saved.calm = true; // the phone asks for less motion: start with no shake
 if (params.has('fish')) saved.fish = Number(params.get('fish')) || 0; // check hook: a garage with にぼし
-// ---- Garage parts: what the player's tank is built from ------------------------------------
-const part = slot => PARTS[slot].find(q => q.id === saved.equip[slot]) || PARTS[slot][0];
+// ---- The tank you ride -------------------------------------------------------------------
+const tankOf = id => TANKS.find(t => t.id === id) || TANKS[0];
 function pstat() {
-  const g = part('gun'), b = part('body');
-  return {
-    shots: g.shots ?? tune.player_shots, fire_cd: g.fire_cd ?? tune.player_fire_cd,
-    bell: g.bell || 'gold',
-    speed: b.speed ?? tune.player_speed, turn: b.turn ?? tune.player_turn, armor: b.armor ?? 0,
-  };
+  const q = tankOf(saved.tank);
+  return { id: q.id, bell: q.bell, shots: q.shots ?? tune.player_shots, fire_cd: q.fire_cd ?? tune.player_fire_cd, fan: q.fan || 1, spread: q.spread || 0,
+    speed: q.speed ?? tune.player_speed, turn: q.turn ?? tune.player_turn, armor: q.armor || 0, swim: q.swim || 0, mow: !!q.mow };
 }
-const looks = (over = {}) => ({ gun: (over.gun || part('gun')).look, body: (over.body || part('body')).look });
 function goScene(s) { scene = s; sceneT = 0; ptrs.clear(); fireReq.length = 0; }
 
 function newRun(stage = 0) {
   seed = Number(params.get('seed')) || CONFIG.seed;
   run = { stage, lives: tune.lives, kills: 0, misses: 0, dead: new Set(), lifeUp: false };
-  loadStage(stage);
+  freshStage();
+}
+// Every go at a stage starts from its very first state: all the cats, the grass, no bells in the air, no called
+// kittens (user, 2027-01-01: 「毎回絶対初期状態で戦うように」). again = after losing a life, so ノーミス is gone.
+function freshStage(again = false) { run.dead = new Set(); run.time = 0; if (!again) run.hurt = false; loadStage(run.stage); }
+const heat = i => 1 + (HEAT.max - 1) * clamp((i + 1 - HEAT.from) / (HEAT.to - HEAT.from), 0, 1); // later cats fire a little sooner
+function targetTime(i) { let n = 0; for (const ch of STAGES[i].join('')) { const k = KINDS[ch]; if (k) n += (k.hp || 1) + (k.guard ? 1 : 0) + (k.call ? 1 : 0); } return FISH.time.base + FISH.time.cat * n; }
+function outfit() { // put the chosen tank under the player
+  const p = state.player; if (!p) return;
+  const ps = pstat(); p.armor = ps.armor; p.swim = ps.swim > 0; p.mow = ps.mow; p.tank = ps.id; p.inv = 0;
 }
 function reset() { newRun(Number(params.get('stage') || 1) - 1 || 0); } // the starter's hook: a fresh game
 
@@ -344,7 +357,7 @@ function makeTank(team, kindKey, x, y, idx) {
     rad: k && k.rad ? k.rad : tune.tank_radius, hp: k ? k.hp || 1 : 1, hurtT: 0, jump: null, jumpCd: 0,
     moving: 0, rat: 0, treadPh: 0, treadAcc: 0, recoil: 0, sx: x, sy: y,
     ai: { t: rng() * 3, path: null, repath: 0, aimT: Math.PI / 2, sweep: 0, scan: 0, check: 0, stuckT: 0.8, lx: x, ly: y, dodgeRoll: 0, rollT: 0,
-      awake: !(k && k.mode === 'sleep'), seenT: 0, dir: 1, axis: null, hopT: k && k.hopWait ? k.hopWait * (0.6 + 0.5 * rng()) : 0, burst: 0, dashT: 0 } };
+      callT: k && k.call ? k.call.first : 0, awake: !(k && k.mode === 'sleep'), seenT: 0, dir: 1, axis: null, hopT: k && k.hopWait ? k.hopWait * (0.6 + 0.5 * rng()) : 0, burst: 0, dashT: 0 } };
 }
 function loadStage(i) {
   const rows = STAGES[i], grid = [], tanks = [];
@@ -355,14 +368,14 @@ function loadStage(i) {
       const ch = rows[r][c];
       grid[r].push(ch === '#' ? 1 : ch === 'w' ? 2 : ch === '~' ? 3 : 0);
       if (ch === 'P') { player = makeTank('p', null, c + 0.5, r + 0.5, -1); tanks.push(player); }
-      else if (KINDS[ch]) { const idx = eIdx++; if (!run.dead.has(idx)) tanks.push(makeTank('e', ch, c + 0.5, r + 0.5, idx)); }
+      else if (KINDS[ch]) { const idx = eIdx++; tanks.push(makeTank('e', ch, c + 0.5, r + 0.5, idx)); }
     }
   }
-  if (player) { player.armor = pstat().armor; player.inv = 0; player.look = looks(); }
   const grassHp = grid.map(row => row.map(v => v === 2 ? tune.grass_hp : 0));
   state = { t: 0, grid, grassHp, tanks, player, bullets: [], parts: [], marks: [], scorch: [], shake: 0, fish: [], got: 0,
     deadT: null, clearT: null, clackT: 0, eClackT: 0, hintMoved: i > 0, hintFired: i > 0, hintStream: i !== 6, enemyTotal: eIdx,
-    score: run.kills, gained: '' };
+    score: run.kills, pay: null };
+  outfit();
   if (i + 1 > saved.best) { saved.best = i + 1; save(saved); }
 }
 const enemies = () => state.tanks.filter(t => t.team === 'e');
@@ -370,13 +383,13 @@ const enemiesAlive = () => state.tanks.filter(t => t.team === 'e' && t.alive).le
 
 // ---- Grid and collision ----------------------------------------------------------------
 function cellAt(c, r) { return (c < 0 || r < 0 || c >= COLS || r >= ROWS) ? 1 : state.grid[r][c]; }
-const solidTank = (c, r) => cellAt(c, r) > 0;              // every block stops a tank
+const solidTank = (c, r, t) => { const v = cellAt(c, r); return v === 1 || (v === 2 && !(t && t.mow)) || (v === 3 && !(t && t.swim)); }; // t: a tank that may pass more
 const solidBullet = (c, r) => { const v = cellAt(c, r); return v === 1 || v === 2; }; // low blocks let bullets pass
 const bulletSolidAt = (x, y) => solidBullet(Math.floor(x), Math.floor(y));
-function circleHitsGrid(x, y, rad) {
+function circleHitsGrid(x, y, rad, t) {
   for (let r = Math.floor(y - rad); r <= Math.floor(y + rad); r++)
     for (let c = Math.floor(x - rad); c <= Math.floor(x + rad); c++) {
-      if (!solidTank(c, r)) continue;
+      if (!solidTank(c, r, t)) continue;
       const nx = clamp(x, c, c + 1), ny = clamp(y, r, r + 1);
       if ((x - nx) ** 2 + (y - ny) ** 2 < rad * rad) return true;
     }
@@ -384,7 +397,7 @@ function circleHitsGrid(x, y, rad) {
 }
 function tankBlocked(t, x, y) {
   const rad = t.rad;
-  if (circleHitsGrid(x, y, rad)) return true;
+  if (circleHitsGrid(x, y, rad, t)) return true;
   for (const o of state.tanks) if (o !== t && o.alive && !o.jump && (o.x - x) ** 2 + (o.y - y) ** 2 < ((rad + o.rad) * 0.96) ** 2
       && (o.x - x) ** 2 + (o.y - y) ** 2 < (o.x - t.x) ** 2 + (o.y - t.y) ** 2) return true; // only stop moving into it
   return false;
@@ -394,6 +407,8 @@ function moveTank(t, mx, my) {
   if (mx && !tankBlocked(t, t.x + mx, t.y)) { t.x += mx; moved += Math.abs(mx); }
   if (my && !tankBlocked(t, t.x, t.y + my)) { t.y += my; moved += Math.abs(my); }
   if (moved > 0) {
+    if (t.mow) for (let r = Math.floor(t.y - t.rad); r <= Math.floor(t.y + t.rad); r++) for (let c = Math.floor(t.x - t.rad); c <= Math.floor(t.x + t.rad); c++)
+      if (cellAt(c, r) === 2 && Math.hypot(clamp(t.x, c, c + 1) - t.x, clamp(t.y, r, r + 1) - t.y) < t.rad) cutGrass(c, r);
     t.treadPh += moved * C; t.treadAcc += moved;
     while (t.treadAcc > 0.22) { // pressed-down grass behind the wheels
       t.treadAcc -= 0.22;
@@ -426,8 +441,8 @@ function separateTanks() {
     const a = ts[i], b = ts[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), rr = a.rad + b.rad;
     if (d >= rr || d < 1e-6) continue;
     const push = (rr - d) / 2, nx = dx / d * push, ny = dy / d * push;
-    if (!circleHitsGrid(a.x - nx, a.y - ny, a.rad)) { a.x -= nx; a.y -= ny; }
-    if (!circleHitsGrid(b.x + nx, b.y + ny, b.rad)) { b.x += nx; b.y += ny; }
+    if (!circleHitsGrid(a.x - nx, a.y - ny, a.rad, a)) { a.x -= nx; a.y -= ny; }
+    if (!circleHitsGrid(b.x + nx, b.y + ny, b.rad, b)) { b.x += nx; b.y += ny; }
   }
 }
 
@@ -438,21 +453,25 @@ const bellSpeed = type => BELLS[type].fast ? tune.bell_fast_speed : tune.bell_sp
 function spawnBell(t, ang, type) {
   const bs = bellSpeed(type), bn = BELLS[type].bounces;
   const m = muzzle(t, ang), mid = { x: (t.x + m.x) / 2, y: (t.y + m.y) / 2 };
-  if (bulletSolidAt(m.x, m.y) || bulletSolidAt(mid.x, mid.y)) { sfx('pop'); leaves(m.x, m.y, 3); return; } // muzzle in a rock or grass
+  for (const q of [mid, m]) { // muzzle already in a rock or a clump: the bell ends there, and a clump takes the hit
+    const c = Math.floor(q.x), r = Math.floor(q.y);
+    if (cellAt(c, r) === 2) { hitGrass(c, r, 1, q.x, q.y); return; }
+    if (solidBullet(c, r)) { sfx('pop'); leaves(m.x, m.y, 3); return; }
+  }
   state.bullets.push({ x: m.x, y: m.y, vx: Math.cos(ang) * bs, vy: Math.sin(ang) * bs, left: bn, owner: t.id,
     team: t.team, age: 0, bell: type, rocket: BELLS[type].fast, r: tune.bullet_radius, dead: false, smokeT: 0 });
 }
 function tryFire(t) {
   const isP = t.team === 'p', k = t.k;
   if (t.cd > 0 || t.jump) return false;
-  const ps = isP ? pstat() : null, fan = isP ? 1 : k.fan || 1;
+  const ps = isP ? pstat() : null, fan = isP ? ps.fan : k.fan || 1;
   if (shotsOut(t.id) + fan > (isP ? ps.shots : k.shots)) return false;
   const type = isP ? ps.bell : k.bell;
-  t.cd = isP ? ps.fire_cd : k.cd * (0.7 + 0.6 * rng()) / tune.ai_scale;
+  t.cd = isP ? ps.fire_cd : k.cd * (0.7 + 0.6 * rng()) / (tune.ai_scale * heat(run.stage));
   t.recoil = 1;
   const m = muzzle(t, t.ta); puff(m.x, m.y, 3, 0.10, '#ffffff');
   events.push({ kind: 'fire', team: t.team });
-  for (let i = 0; i < fan; i++) spawnBell(t, t.ta + (i - (fan - 1) / 2) * 0.3, type);
+  for (let i = 0; i < fan; i++) spawnBell(t, t.ta + (i - (fan - 1) / 2) * (isP ? ps.spread : 0.3), type);
   sfx(BELLS[type].fast ? 'rocket' : 'shot');
   return true;
 }
@@ -466,9 +485,10 @@ function feedback(tier) {
 }
 function destroyTank(t) {
   if (!t.alive || t.inv > 0 || t.jump) return;
-  if (t.team === 'p' && t.armor > 0) { // the knitted armour takes the hit
-    t.armor--; t.inv = 0.8;
-    yarn(t.x, t.y, 10); puff(t.x, t.y, 6, 0.2, '#ffffff');
+  if (t.team === 'p') run.hurt = true; // no ノーミス any more
+  if (t.team === 'p' && t.armor > 0) { // a heavy tank shrugs it off
+    t.armor--; t.inv = 0.8; t.hurtT = 0.35;
+    puff(t.x, t.y, 8, 0.25, '#ffffff');
     state.parts.push({ kind: 'flash', x: t.x, y: t.y, life: 0, max: 0.18, size: t.rad * 1.1 });
     feedback('medium'); sfx('clang'); events.push({ kind: 'armor' });
     return;
@@ -489,21 +509,41 @@ function destroyTank(t) {
   sfx('boom');
   events.push({ kind: 'destroy', team: t.team });
   if (t.team === 'e') {
+    if (t.caller) return; // a called kitten carries no にぼし
+    for (const o of state.tanks) if (o.caller === t.id && o.alive) goHome(o); // the ones it called go home with it
     run.dead.add(t.idx); run.kills++; state.score = run.kills;
     const n = FISH.drop;
     for (let i = 0; i < n; i++) state.fish.push({ x: t.x + (frand() - 0.5) * 0.3, y: t.y + (frand() - 0.5) * 0.3, t: 0, spin: frand() * TAU, vx: (frand() - 0.5) * 2.4, vy: (frand() - 0.5) * 2.4 });
   }
   else state.deadT = 0;
 }
+function goHome(t) {
+  t.alive = false; puff(t.x, t.y, 6, 0.2, '#ffffff'); events.push({ kind: 'home' });
+  state.parts.push({ kind: 'run', x: t.x, y: t.y, life: 0, max: 0.9, col: t.col, dir: t.x < COLS / 2 ? -1 : 1, size: t.rad });
+}
+// The lid in front of ふたねこ: a bell coming from within k.guard of where it looks is stopped.
+const lidStops = (t, vx, vy) => !!(t.k && t.k.guard) && Math.abs(angDiff(Math.atan2(-vy, -vx), t.ta)) < t.k.guard;
+// よびねこ brings a こねこ into a free cell beside it.
+function callKitten(e) {
+  const c0 = Math.floor(e.x), r0 = Math.floor(e.y);
+  const free = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dc, dr]) => ({ x: c0 + dc + 0.5, y: r0 + dr + 0.5 }))
+    .filter(q => !solidTank(Math.floor(q.x), Math.floor(q.y)) && !state.tanks.some(o => o.alive && Math.hypot(o.x - q.x, o.y - q.y) < o.rad + 0.35));
+  if (!free.length) return false;
+  const q = free[Math.floor(rng() * free.length)], t = makeTank('e', 'g', q.x, q.y, -1);
+  t.caller = e.id; t.cd = 1.4; state.tanks.push(t);
+  puff(q.x, q.y, 8, 0.25, '#ffffff'); sfx('dash'); events.push({ kind: 'call' });
+  return true;
+}
 function hitGrass(c, r, dmg, x, y) {
   state.grassHp[r][c] -= dmg;
   leaves(x, y, 4); events.push({ kind: 'grass' });
-  if (state.grassHp[r][c] <= 0) {
-    state.grid[r][c] = 0; state.grassHp[r][c] = 0;
-    leaves(c + 0.5, r + 0.5, 14); puff(c + 0.5, r + 0.5, 4, 0.2, '#eef6dc');
-    state.cut = (state.cut || []).concat([{ c, r }]);
-    sfx('cut'); events.push({ kind: 'grasscut' });
-  } else sfx('rustle');
+  if (state.grassHp[r][c] <= 0) cutGrass(c, r); else sfx('rustle');
+}
+function cutGrass(c, r) {
+  state.grid[r][c] = 0; state.grassHp[r][c] = 0;
+  leaves(c + 0.5, r + 0.5, 14); puff(c + 0.5, r + 0.5, 4, 0.2, '#eef6dc');
+  state.cut = (state.cut || []).concat([{ c, r }]);
+  sfx('cut'); events.push({ kind: 'grasscut' });
 }
 function updateBullets(dt) {
   for (const b of state.bullets) {
@@ -523,7 +563,12 @@ function updateBullets(dt) {
       } else b.y = ny;
       for (const t of state.tanks) {
         if (!t.alive || t.jump || (t.id === b.owner && b.age < tune.self_hit_delay)) continue;
-        if ((t.x - b.x) ** 2 + (t.y - b.y) ** 2 < (t.rad + br) ** 2) { b.dead = true; destroyTank(t); break; }
+        if ((t.x - b.x) ** 2 + (t.y - b.y) ** 2 < (t.rad + br) ** 2) {
+          b.dead = true;
+          if (lidStops(t, b.vx, b.vy)) { sfx('clang'); state.parts.push({ kind: 'spark', x: b.x, y: b.y, life: 0, max: 0.2, size: 0.2 }); puff(b.x, b.y, 3, 0.1, '#ffffff'); events.push({ kind: 'block' }); }
+          else destroyTank(t);
+          break;
+        }
       }
       if (b.dead) break;
     }
@@ -638,6 +683,12 @@ function updateEnemy(e, dt) {
     ai.seenT = dP > k.wakeR + 1 ? ai.seenT + dt : 0;
     if (ai.seenT > k.dozeAfter) { ai.awake = false; events.push({ kind: 'doze' }); return; }
   }
+  if (k.call && p.alive) { // calling a kitten: a mark first, then it comes running
+    const mine = state.tanks.filter(o => o.alive && o.caller === e.id).length, before = ai.callT;
+    if (mine < k.call.max || ai.callT > k.call.wind) ai.callT -= dt;
+    if (before > k.call.wind && ai.callT <= k.call.wind) { state.parts.push({ kind: 'mark', s: '♪', x: e.x, y: e.y - e.rad - 0.3, life: 0, max: k.call.wind, size: 0.3 }); sfx('wake'); }
+    if (ai.callT <= 0) ai.callT = callKitten(e) ? k.call.every : 1;
+  }
   // moving
   let v = null;
   if (k.mode === 'patrol') {
@@ -726,7 +777,6 @@ function chips(x, y, n, col) {
 function picChips(x, y, n, col, pic) { const k = state.parts.length; chips(x, y, n, col); for (let i = k; i < state.parts.length; i++) { state.parts[i].pic = `${pic}_${1 + (i % 3)}`; state.parts[i].size *= 1.6; } }
 const leaves = (x, y, n) => picChips(x, y, n, frand() < 0.5 ? '#5f9a3a' : '#8cc05a', 'fx_leaf');
 const fur = (x, y, n, col) => picChips(x, y, n, col, 'fx_fur');
-const yarn = (x, y, n) => picChips(x, y, n, '#e86a8a', 'fx_fur');
 function updateFx(dt) {
   for (const q of state.parts) {
     q.life += dt;
@@ -740,9 +790,9 @@ function updateFx(dt) {
   for (const t of state.tanks) { t.rat = lerp(t.rat, t.alive && !t.jump ? t.moving : 0, 0.25); t.recoil = Math.max(0, t.recoil - dt * 6); if (t.inv) t.inv = Math.max(0, t.inv - dt); }
 }
 
-// ---- にぼし: beaten cats drop one; drive over it to keep it for the garage ------------------
-function gainFish(n) {
-  hudPop = 1; saved.fish += n; state.got += n; save(saved); }
+// ---- にぼし: beaten cats drop one; drive over it to pick it up. They are yours once the stage is cleared,
+// so starting a stage over and over earns nothing.
+function gainFish(n) { hudPop = 1; state.got += n; }
 function updateFish(dt) {
   const p = state.player;
   for (const q of state.fish) {
@@ -762,21 +812,31 @@ function updateFish(dt) {
 function startStage() { goScene('intro'); sfx('start'); }
 function onPlayerLost() {
   run.misses++; run.lives--;
-  if (run.lives > 0) { loadStage(run.stage); goScene('intro'); }
+  if (run.lives > 0) { freshStage(true); goScene('intro'); }
   else { goScene('over'); sfx('lose'); }
 }
 const areaOf = i => AREAS.reduce((a, ar, n) => i >= ar.from ? n : a, 0);
 const isAreaEnd = i => i + 1 < STAGES.length && areaOf(i + 1) !== areaOf(i); // the last stage of an area, but not the last stage
+// What a clear pays: the stage itself, ノーミス and はやわざ. Full the first time each is done, half after that.
+function payFor(i, bits) {
+  const base = FISH.clear.base + Math.floor((i + 1) / FISH.clear.step), had = saved.marks[i] || 0, half = n => Math.ceil(n * FISH.again);
+  const extra = Math.ceil(base * FISH.bonus), of = (bit, n) => bits & bit ? (had & bit ? half(n) : n) : 0;
+  return { clear: of(1, base), nohit: of(2, extra), fast: of(4, extra) };
+}
 function onClear() {
-  const left = state.fish.length; state.fish = []; // the last ones come to you
-  state.bonus = FISH.clear; gainFish(FISH.clear + left);
-  run.lifeUp = isAreaEnd(run.stage); // clearing an area gives a life
+  const i = run.stage, left = state.fish.length; state.fish = []; // the last ones come to you
+  const bits = 1 | (run.hurt ? 0 : 2) | (run.time <= targetTime(i) ? 4 : 0), pay = payFor(i, bits);
+  state.pay = { ...pay, time: run.time };
+  gainFish(pay.clear + pay.nohit + pay.fast + left); saved.fish += state.got;
+  saved.marks[i] = (saved.marks[i] || 0) | bits;
+  saved.best = Math.max(saved.best, Math.min(i + 2, STAGES.length));
+  run.lifeUp = isAreaEnd(i); // clearing an area gives a life
   if (run.lifeUp) run.lives++;
-  if (run.stage + 1 >= STAGES.length) { goScene('results'); saved.cleared = true; save(saved); }
-  else goScene('clear');
+  save(saved);
+  goScene(i + 1 >= STAGES.length ? 'results' : 'clear');
   sfx('clear');
 }
-function nextStage() { run.stage++; run.dead = new Set(); loadStage(run.stage); startStage(); }
+function nextStage() { run.stage++; freshStage(); startStage(); }
 
 const scenes = {
   figures: {
@@ -807,12 +867,13 @@ const scenes = {
         s.stop = Math.max(0, s.stop - dt); s.trauma = Math.max(0, (s.trauma || 0) - dt * 1.6); s.shakeT = (s.shakeT || 0) + dt * 30;
         return;
       }
-      s.t += dt;
+      s.t += dt; if (s.clearT === null) run.time += dt; // the clock stops with the last cat
       const p = s.player;
       if (p.alive) {
         const v = stickVec();
         const ps = pstat();
-        const moved = driveTank(p, v.x, v.y, v.m, ps.speed, ps.turn, dt);
+        const wet = ps.swim && cellAt(Math.floor(p.x), Math.floor(p.y)) === 3;
+        const moved = driveTank(p, v.x, v.y, v.m, wet ? ps.swim : ps.speed, ps.turn, dt);
         if (v.m > 0.1) s.hintMoved = true;
         let aim = null;
         if (mouseAim && mouseAim.y < stripTop) aim = mouseAim;
@@ -847,17 +908,20 @@ const scenes = {
     draw() { drawWorld(); drawHUD(); drawTray(); dim(); drawPlaque(W / 2, H * 0.42 + 50, 560, 520); textStroke('ひとやすみ', W / 2, H * 0.42 - 140, 52, '#fffdf2', INK, 10); drawButtons(); },
   },
   clear: {
-    update(dt) { updateFx(dt); if (pressed('Enter') || pressed('Space')) nextStage(); if (pressed('KeyG')) openGarage('clear'); },
+    update(dt) { updateFx(dt); if (pressed('Enter') || pressed('Space')) nextStage(); if (pressed('KeyG')) openShop('clear'); },
     draw() { drawWorld(); drawHUD(); drawTray(); drawClear(); drawButtons(); },
   },
-  garage: {
-    update(dt) {
-      state.t += dt;
-      if (pressed('Escape') || pressed('Enter')) closeGarage();
-      if (pressed('ArrowRight')) garage.tab = (garage.tab + 1) % SLOTS.length;
-      if (pressed('ArrowLeft')) garage.tab = (garage.tab + SLOTS.length - 1) % SLOTS.length;
+  shop: {
+    update(dt) { state.t += dt; if (pressed('Escape') || pressed('Enter')) closeShop(); },
+    draw() { drawBackdrop(); dim(); drawShop(); drawButtons(); },
+  },
+  select: {
+    update() {
+      if (pressed('Escape')) goScene(pick.from);
+      if (pressed('ArrowRight')) pick.area = Math.min(areaOf(saved.best - 1), pick.area + 1);
+      if (pressed('ArrowLeft')) pick.area = Math.max(0, pick.area - 1);
     },
-    draw() { drawBackdrop(); dim(); drawGarage(); drawButtons(); },
+    draw() { drawBackdrop(); dim(); drawSelect(); drawButtons(); },
   },
   over: {
     update() { if (pressed('Enter') || pressed('KeyR')) retryStage(); },
@@ -869,29 +933,37 @@ const scenes = {
   },
 };
 function startGame(stage) { newRun(stage); startStage(); }
-// ---- Garage: spend にぼし on parts, then put them on -------------------------------------------
-const SLOTS = [['gun', 'すず'], ['body', 'あし']];
-const garage = { tab: 0, from: 'title', msg: '', msgT: 0 };
-function openGarage(from) { garage.from = from; garage.msg = ''; goScene('garage'); }
-function closeGarage() {
-  if (garage.from === 'clear') nextStage();
-  else if (garage.from === 'over') goScene('over');
-  else goScene('title');
+// ---- The tank shop: look at a tank, buy it with にぼし, ride it -----------------------------------
+const shop = { from: 'title', sel: 'std', msg: '', msgT: 0 };
+function openShop(from) { saved.refund = 0; save(saved); shop.from = from; shop.sel = saved.tank; shop.msg = ''; goScene('shop'); }
+function closeShop() { if (shop.from === 'clear') nextStage(); else goScene(shop.from); }
+function say(t) { shop.msg = t; shop.msgT = sceneT; }
+function shopCards() {
+  const top = topPad + 430, w = 332, h = 142, gap = 14;
+  return TANKS.map((q, i) => ({ q, x: W / 2 + (i % 2 ? 1 : -1) * (w + gap) / 2, y: top + Math.floor(i / 2) * (h + gap), w, h }));
 }
-function garageCards() {
-  const slot = SLOTS[garage.tab][0], list = PARTS[slot];
-  const top = topPad + 530, h = 118, gap = 14;
-  return list.map((q, i) => ({ q, slot, x: W / 2, y: top + i * (h + gap), w: 640, h }));
+function tapTank(q) { // one you own: get on. one you don't: look at it, the big button buys it
+  cardPop = { id: q.id, t: sceneT }; shop.sel = q.id;
+  if (saved.tanks.includes(q.id)) { saved.tank = q.id; save(saved); say(`${q.name}に のった`); } else shop.msg = '';
 }
-function tapPart(c) {
-  const { q, slot } = c, own = saved.owned[slot].includes(q.id);
-  cardPop = { id: slot + q.id, t: sceneT };
-  if (own) { saved.equip[slot] = q.id; sfx('ui'); garage.msg = `${q.name} を つけた`; }
-  else if (saved.fish >= q.price) {
-    saved.fish -= q.price; saved.owned[slot].push(q.id); saved.equip[slot] = q.id; sfx('buy'); hudPop = 1;
-    garage.msg = `${q.name} を つくった！`;
-  } else { sfx('nope'); garage.msg = `にぼしが あと ${q.price - saved.fish}こ たりない`; }
-  garage.msgT = sceneT; save(saved);
+function buyTank() {
+  const q = tankOf(shop.sel);
+  if (saved.tanks.includes(q.id)) return;
+  if (saved.fish < q.price) { sfx('nope'); say(`にぼしが あと ${q.price - saved.fish}こ たりない`); return; }
+  saved.fish -= q.price; saved.tanks.push(q.id); saved.tank = q.id; save(saved);
+  cardPop = { id: q.id, t: sceneT }; hudPop = 1; sfx('buy'); say(`${q.name}を かった！`);
+}
+function swapTank(d) { // on the stage card: the next tank you own
+  const own = TANKS.filter(t => saved.tanks.includes(t.id)), i = own.findIndex(t => t.id === saved.tank);
+  saved.tank = own[(i + d + own.length) % own.length].id; save(saved); outfit();
+}
+// ---- Stage select: one area a page ---------------------------------------------------------------
+const pick = { area: 0, from: 'title' };
+function openSelect(from) { pick.from = from; pick.area = areaOf(from === 'title' ? saved.best - 1 : run.stage); goScene('select'); }
+const areaEnd = a => (a + 1 < AREAS.length ? AREAS[a + 1].from : STAGES.length);
+function stageCards() {
+  const a = AREAS[pick.area].from, n = areaEnd(pick.area) - a, w = 332, h = 122, gap = 14, top = topPad + 262;
+  return Array.from({ length: n }, (_, i) => ({ i: a + i, x: W / 2 + (i % 2 ? 1 : -1) * (w + gap) / 2, y: top + Math.floor(i / 2) * (h + gap), w, h }));
 }
 function retryStage() { const st = run.stage, k = run.kills, mi = run.misses; newRun(st); run.kills = k; run.misses = mi; startStage(); }
 
@@ -899,29 +971,40 @@ function retryStage() { const st = run.stage, k = run.kills, mi = run.misses; ne
 function sceneButtons() {
   const cx = W / 2;
   if (scene === 'title') {
-    const b = [];
-    const y0 = titleTop() + 360;
-    if (saved.best > 1) { // the next stage is one tap away; starting over is the quiet second
-      b.push({ x: cx, y: y0, w: 400, h: 96, label: `つづきから（ステージ ${saved.best}）`, act: () => startGame(saved.best - 1), main: true });
-      b.push({ x: cx, y: y0 + 118, w: 400, h: 88, label: 'はじめから', act: () => startGame(0), small: true });
-    } else b.push({ x: cx, y: y0, w: 400, h: 96, label: 'あそぶ', act: () => startGame(0), main: true });
-    const y2 = y0 + (saved.best > 1 ? 228 : 118);
-    b.push({ x: cx - 105, y: y2, w: 196, h: 80, label: 'かいぞう', act: () => openGarage('title'), small: true }); // same size as its pair
-    b.push({ x: cx + 105, y: y2, w: 196, h: 80, label: 'あそびかた', act: () => { howPage = 0; howFrom = 'title'; goScene('howto'); }, small: true });
-    return b;
+    const y = titleTop() + 360;
+    return [
+      { x: cx, y, w: 400, h: 96, label: saved.best > 1 ? `つづきから　${saved.best}` : 'あそぶ', act: () => startGame(saved.best - 1), main: true },
+      { x: cx - 105, y: y + 116, w: 196, h: 84, label: 'ステージ', act: () => openSelect('title'), small: true },
+      { x: cx + 105, y: y + 116, w: 196, h: 84, label: 'せんしゃ', act: () => openShop('title'), small: true },
+      { x: cx, y: y + 220, w: 400, h: 80, label: 'あそびかた', act: () => { howPage = 0; howFrom = 'title'; goScene('howto'); }, small: true },
+    ];
+  }
+  if (scene === 'intro') { // change tanks here; a tap anywhere else starts
+    if (saved.tanks.length < 2) return [];
+    const y = introTop() + 372;
+    return [{ x: cx - 232, y, w: 84, h: 84, label: '‹', act: () => swapTank(-1) }, { x: cx + 232, y, w: 84, h: 84, label: '›', act: () => swapTank(1) }];
   }
   if (scene === 'clear') {
     if (sceneT < 0.45) return [];
-    const y = clearBox().top + 326;
+    const y = clearBox().top + 408;
     return [
       { x: cx, y, w: 400, h: 92, label: 'つぎの ステージ', act: nextStage, main: true, delay: 0.45 },
-      { x: cx, y: y + 108, w: 400, h: 80, label: `かいぞう（にぼし ${saved.fish}）`, act: () => openGarage('clear'), small: true, delay: 0.45 },
+      { x: cx, y: y + 106, w: 400, h: 80, label: `せんしゃ（にぼし ${saved.fish}）`, act: () => openShop('clear'), small: true, delay: 0.45 },
     ];
   }
-  if (scene === 'garage') {
-    const b = SLOTS.map(([slot, name], i) => ({ x: cx + (i - (SLOTS.length - 1) / 2) * 214, y: topPad + 410, w: 200, h: 72, label: name, act: () => { garage.tab = i; }, main: garage.tab === i, small: true }));
-    for (const c of garageCards()) b.push({ ...c, card: true, act: () => tapPart(c) });
-    b.push({ x: cx, y: H - botPad - 80, w: 360, h: 84, label: garage.from === 'clear' ? 'つぎの ステージへ' : 'もどる', act: closeGarage, main: garage.from === 'clear' });
+  if (scene === 'shop') {
+    const q = tankOf(shop.sel), own = saved.tanks.includes(q.id), y = H - botPad - 70;
+    const b = shopCards().map(c => ({ ...c, card: true, act: () => tapTank(c.q) }));
+    b.push({ x: cx - 176, y, w: 320, h: 84, label: shop.from === 'clear' ? 'つぎの ステージへ' : 'もどる', act: closeShop, small: true, main: shop.from === 'clear' && own });
+    b.push(own ? { x: cx + 176, y, w: 320, h: 84, label: 'のっている', act: () => {}, small: true, off: true }
+      : { x: cx + 176, y, w: 320, h: 84, label: `にぼし ${q.price}で かう`, act: buyTank, small: true, main: saved.fish >= q.price, off: saved.fish < q.price });
+    return b;
+  }
+  if (scene === 'select') {
+    const b = stageCards().filter(c => c.i < saved.best).map(c => ({ ...c, card: true, act: () => startGame(c.i) }));
+    const y = topPad + 944, last = areaOf(saved.best - 1), go = d => () => { pick.area = clamp(pick.area + d, 0, last); };
+    [[-3, '«', -5], [-1, '‹', -1], [1, '›', 1], [3, '»', 5]].forEach(([k, label, d]) => b.push({ x: cx + k * 84, y, w: 150, h: 84, label, act: go(d), off: d < 0 ? pick.area === 0 : pick.area >= last }));
+    b.push({ x: cx, y: H - botPad - 70, w: 360, h: 84, label: 'もどる', act: () => goScene(pick.from), small: true });
     return b;
   }
   if (scene === 'howto') {
@@ -935,7 +1018,7 @@ function sceneButtons() {
     const y = H * 0.42;
     return [
       { x: cx, y: y - 50, w: 400, h: 88, label: 'つづける', act: () => goScene('play'), main: true },
-      { x: cx, y: y + 50, w: 400, h: 80, label: 'このステージを やりなおす', act: () => { run.lives = Math.max(1, run.lives); loadStage(run.stage); startStage(); }, small: true },
+      { x: cx, y: y + 50, w: 400, h: 80, label: 'このステージを やりなおす', act: () => { run.lives = Math.max(1, run.lives); freshStage(); startStage(); }, small: true },
       { x: cx, y: y + 142, w: 400, h: 80, label: 'タイトルへ', act: () => { loadStage(run.stage); goScene('title'); }, small: true },
       { x: cx - 168, y: y + 236, w: 160, h: 80, label: muted ? 'おと なし' : 'おと あり', act: () => { setMuted(!muted); saved.mute = muted; save(saved); }, small: true },
       { x: cx, y: y + 236, w: 160, h: 80, label: saved.calm ? 'ゆれ なし' : 'ゆれ あり', act: () => { saved.calm = !saved.calm; save(saved); }, small: true },
@@ -946,9 +1029,9 @@ function sceneButtons() {
     const y = H * 0.45 - 10;
     return [
       { x: cx, y: y, w: 400, h: 92, label: 'このステージから', act: retryStage, main: true, delay: 0.15 },
-      { x: cx, y: y + 112, w: 400, h: 80, label: 'はじめから', act: () => startGame(0), delay: 0.15 },
-      { x: cx - 105, y: y + 212, w: 196, h: 80, label: 'かいぞう', act: () => openGarage('over'), delay: 0.15 },
-      { x: cx + 105, y: y + 212, w: 196, h: 80, label: 'タイトルへ', act: () => goScene('title'), small: true, delay: 0.15 },
+      { x: cx, y: y + 108, w: 400, h: 80, label: 'せんしゃを かえる', act: () => openShop('over'), small: true, delay: 0.15 },
+      { x: cx - 105, y: y + 208, w: 196, h: 80, label: 'ステージ', act: () => openSelect('over'), small: true, delay: 0.15 },
+      { x: cx + 105, y: y + 208, w: 196, h: 80, label: 'タイトルへ', act: () => goScene('title'), small: true, delay: 0.15 },
     ];
   }
   if (scene === 'results') return [{ x: cx, y: H * 0.62, w: 360, h: 90, label: 'タイトルへ', act: () => goScene('title'), main: true }];
@@ -957,7 +1040,7 @@ function sceneButtons() {
 function uiTap(p) {
   if (sceneT < 0.25) return;
   for (const b of sceneButtons()) if (Math.abs(p.x - b.x) <= Math.max(b.w, HIT_MIN) / 2 && Math.abs(p.y - b.y) <= Math.max(b.h, HIT_MIN) / 2) { // never smaller than 44 pt
-    pressedBtn = { x: b.x, y: b.y, scene, until: sceneT + 0.12 }; sfx('ui'); b.act(); return;
+    pressedBtn = { x: b.x, y: b.y, scene, until: sceneT + 0.12 }; if (!b.off || b.act === buyTank) { sfx('ui'); b.act(); } return;
   }
   if (scene === 'intro') { goScene('play'); return; }
 }
@@ -1137,6 +1220,8 @@ const COATS = {
   tuxedo:  { base: '#2f2b2a', mark: '#ffffff' },
   siamese: { base: '#efe3cc', point: '#5a4436' },
   kitten:  { base: '#e2b98a', mark: '#ffffff', stripe: '#c7925a' },
+  lid:     { base: '#3d3a40' },
+  mother:  { base: '#fbf4e6', patch: ['#b98a62', '#7a5a48'] },
 };
 function drawTank(px, py, a, ta, col, size, o = {}) {
   const cs = COATS[o.coat || (o.player ? 'player' : 'sleepy')] || COATS.sleepy;
@@ -1149,11 +1234,11 @@ function drawTank(px, py, a, ta, col, size, o = {}) {
   ctx.fillStyle = `rgba(30,50,15,${0.28 - lift * 0.12})`; ctx.beginPath(); ctx.ellipse(px + 4 * k, py + 6 * k + lift * 10 * k, 0.48 * size * (1 - lift * 0.25), 0.42 * size * (1 - lift * 0.25), 0, 0, TAU); ctx.fill();
   const hy = -lift * 26 * k;
   const coatName = o.coat || (o.player ? 'player' : 'sleepy');
-  const cartIm = art(`spr_cat_${coatName}_cart`), headIm = art(`spr_cat_${coatName}_head`);
+  const own = o.player && o.tank && o.tank !== 'std' ? `spr_tank_${o.tank}` : `spr_cat_${coatName}`;
+  const cartIm = art(own + '_cart'), headIm = (coatName === 'sleepy' && !o.sleep && art('spr_cat_sleepy_head_awake')) || art(own + '_head');
   if (cartIm && headIm) { drawCatSprite(cartIm, headIm, px + jx, py + jy - 2 * k + hy, a + ja, ta, S, k, o); return; }
   ctx.save(); ctx.translate(px + jx, py + jy - 2 * k + hy); ctx.rotate(a + ja);
-  const lk = o.look || {};
-  const L = 0.86 * S, tw = (lk.body === 'fast' ? 0.24 : 0.2) * S, ty = (lk.body === 'fast' ? 0.29 : 0.27) * S;
+  const L = 0.86 * S, tw = 0.2 * S, ty = 0.27 * S;
   for (const sgn of [-1, 1]) { // wheels under the cart
     ctx.fillStyle = '#4a3a2c'; rrect(-L / 2, sgn * ty - tw / 2, L, tw, tw / 2.2); ctx.fill();
     ctx.fillStyle = '#7a6550';
@@ -1176,24 +1261,13 @@ function drawTank(px, py, a, ta, col, size, o = {}) {
   ctx.strokeStyle = cs.point || cs.stripe || shade(base, -0.15); ctx.lineWidth = 6 * k; ctx.lineCap = 'round';
   const wag = Math.sin((o.t || 0) * 3 + (o.id || 0)) * 0.25;
   ctx.beginPath(); ctx.moveTo(-bw / 2 + 2 * k, 0); ctx.quadraticCurveTo(-bw / 2 - 12 * k, 10 * k * (1 + wag), -bw / 2 - 8 * k, 20 * k); ctx.stroke();
-  if (lk.body === 'fast') { ctx.fillStyle = CREAM; for (const ax of [-0.3, -0.18]) { ctx.beginPath(); ctx.moveTo(ax * S, -0.08 * S); ctx.lineTo((ax + 0.08) * S, 0); ctx.lineTo(ax * S, 0.08 * S); ctx.closePath(); ctx.fill(); } }
-  if (lk.body === 'armor' && (o.plates === undefined || o.plates > 0)) { // knitted armour over the wheels
-    ctx.fillStyle = '#e86a8a';
-    for (const sg of [-1, 1]) { rrect(-L / 2 + 3 * k, sg * ty - tw / 2 - 2 * k, L - 6 * k, tw + 4 * k, 6 * k); ctx.fill(); }
-    ctx.strokeStyle = '#ffd0dc'; ctx.lineWidth = 1.6 * k;
-    for (const sg of [-1, 1]) for (let i = 0; i < 6; i++) { const xx = -L / 2 + 8 * k + i * (L - 16 * k) / 5; ctx.beginPath(); ctx.moveTo(xx - 3 * k, sg * ty - 3 * k); ctx.lineTo(xx, sg * ty + 3 * k); ctx.lineTo(xx + 3 * k, sg * ty - 3 * k); ctx.stroke(); }
-  }
   ctx.restore();
   // the launcher and the cat's head on top
   ctx.save(); ctx.translate(px + jx, py + jy - 6 * k + hy); ctx.rotate(ta);
-  const rec = (o.recoil || 0) * 5 * k, gun = lk.gun || 'std';
-  const bl = (gun === 'long' ? 0.66 : gun === 'big' ? 0.5 : 0.56) * S, bwid = (gun === 'big' ? 0.22 : gun === 'twin' ? 0.09 : gun === 'long' ? 0.1 : 0.13) * S;
-  const offs = gun === 'twin' ? [-0.08 * S, 0.08 * S] : [0];
-  for (const oy of offs) {
-    ctx.fillStyle = '#8a6a3c'; rrect(-rec, oy - bwid / 2, bl, bwid, bwid / 2.5); ctx.fill();
-    ctx.fillStyle = '#f3c63a'; rrect(bl - 8 * k - rec, oy - bwid / 2 - 2 * k, 9 * k, bwid + 4 * k, 4 * k); ctx.fill(); // a brass mouth
-  }
-  if (gun === 'long') { ctx.fillStyle = CREAM; for (const rx of [0.3, 0.46]) { rrect(rx * S - rec, -bwid / 2 - 1.5 * k, 3.5 * k, bwid + 3 * k, 1.5 * k); ctx.fill(); } }
+  const rec = (o.recoil || 0) * 5 * k, bl = 0.56 * S, bwid = 0.13 * S;
+  ctx.fillStyle = '#8a6a3c'; rrect(-rec, -bwid / 2, bl, bwid, bwid / 2.5); ctx.fill();
+  ctx.fillStyle = '#f3c63a'; rrect(bl - 8 * k - rec, -bwid / 2 - 2 * k, 9 * k, bwid + 4 * k, 4 * k); ctx.fill(); // a brass mouth
+  if (o.coat === 'lid') { ctx.fillStyle = '#d8402f'; rrect(0.36 * S, -0.38 * S, 0.1 * S, 0.76 * S, 4 * k); ctx.fill(); }
   const hr = 0.22 * S, hc = o.coat === 'siamese' ? cs.point : base;
   for (const sg of [-1, 1]) { // ears, toward the back
     const ea = Math.PI + sg * 0.95;
@@ -1221,20 +1295,17 @@ function drawTank(px, py, a, ta, col, size, o = {}) {
 // The generated cat: the cart turns with the way it drives, the head (with its bell launcher) turns to aim.
 // Both images face up, so they turn a quarter more than the angle.
 function drawCatSprite(cartIm, headIm, x, y, a, ta, S, k, o) {
-  const lk = o.look || {};
   ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
   const cl = 1.0 * S, cw = cartIm.width * cl / cartIm.height;
   ctx.drawImage(cartIm, -cw / 2, -cl / 2, cw, cl);
-  if (lk.body === 'armor' && (o.plates === undefined || o.plates > 0)) { // knitted armour over the wheels
-    ctx.fillStyle = 'rgba(232,106,138,0.85)';
-    for (const sg of [-1, 1]) { rrect(sg * cw * 0.42 - cw * 0.09, -cl * 0.38, cw * 0.18, cl * 0.66, 6 * k); ctx.fill(); }
-  }
   ctx.restore();
   // the head sits toward the front of the cart and turns on its own
   const fx = Math.cos(a) * 0.16 * S, fy = Math.sin(a) * 0.16 * S, rec = (o.recoil || 0) * 5 * k;
   ctx.save(); ctx.translate(x + fx - Math.cos(ta) * rec, y + fy - 4 * k - Math.sin(ta) * rec); ctx.rotate(ta + Math.PI / 2);
   const hw = 0.56 * S, hh = headIm.height * hw / headIm.width, pyv = 0.58 * hh;
   ctx.drawImage(headIm, -hw / 2, -pyv, hw, hh);
+  const lid = o.coat === 'lid' && art('spr_lid');
+  if (lid) { const lw = 0.86 * S, lh = lid.height * lw / lid.width; ctx.drawImage(lid, -lw / 2, -0.5 * S, lw, lh); } // held up in front of its face
   if (o.hurt) { ctx.globalAlpha = o.hurt * 0.8; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, hw * 0.48, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
   ctx.restore();
 }
@@ -1293,7 +1364,7 @@ function drawParts() {
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); ctx.lineTo(x + Math.cos(a) * (6 + t * 12), y + Math.sin(a) * (6 + t * 12)); ctx.stroke(); }
     } else if (q.kind === 'mark') { // a cat waking up
       ctx.globalAlpha = Math.min(1, (1 - t) * 2.5);
-      textStroke('！', x, y - t * 14, 34, '#fffdf2', '#c9651a', 6);
+      textStroke(q.s || '！', x, y - t * 14, 34, '#fffdf2', '#c9651a', 6);
     } else if (q.kind === 'run') { // the beaten cat hops off the field
       ctx.globalAlpha = Math.min(1, (1 - t) * 2);
       const rx = x + q.dir * t * C * 2.4, ry = y - Math.abs(Math.sin(t * Math.PI * 3)) * C * 0.5;
@@ -1340,10 +1411,11 @@ function drawWorld() {
   const drawT = t => {
     if (t.inv > 0 && t.hurtT <= 0 && Math.floor(t.inv * 14) % 2) return; // blink while the armour just saved it
     drawTank(SX(t.x), SY(t.y), t.a, t.ta, t.col, C * (t.rad / tune.tank_radius), { rat: t.rat * tune.rattle, t: s.t, id: t.id, treadPh: t.treadPh, recoil: t.recoil,
-      player: t.team === 'p', look: t.look, plates: t.armor, coat: t.k ? t.k.coat : 'player', sleep: t.ai && !t.ai.awake, jump: jumpHeight(t), hurt: t.hurtT > 0 ? t.hurtT / 0.35 : 0 });
+      player: t.team === 'p', tank: t.tank, coat: t.k ? t.k.coat : 'player', sleep: t.ai && !t.ai.awake, jump: jumpHeight(t), hurt: t.hurtT > 0 ? t.hurtT / 0.35 : 0 });
     if (t.ai && !t.ai.awake) { const zt = (s.t * 0.8 + t.id * 0.3) % 1; ctx.globalAlpha = 1 - zt; text('z', SX(t.x) + 14 + zt * 10, SY(t.y) - 24 - zt * 22, 22 + zt * 8, '#fffdf2', 'center', 900); ctx.globalAlpha = 1; }
-    if (t.k && t.k.hp > 1 && t.hp > 0) { // the hits it still takes, as small hearts
-      for (let i = 0; i < t.hp; i++) { const hx = SX(t.x) + (i - (t.hp - 1) / 2) * 12, hy = SY(t.y) + t.rad * C + 12; ctx.fillStyle = '#e8566a'; ctx.beginPath(); ctx.arc(hx - 2.5, hy, 3.2, 0, TAU); ctx.arc(hx + 2.5, hy, 3.2, 0, TAU); ctx.lineTo(hx, hy + 6); ctx.fill(); }
+    const hearts = t.k && t.k.hp > 1 ? t.hp : t.armor > 0 ? t.armor + 1 : 0;
+    if (hearts) { // the hits it still takes, as small hearts
+      for (let i = 0; i < hearts; i++) { const hx = SX(t.x) + (i - (hearts - 1) / 2) * 12, hy = SY(t.y) + t.rad * C + 12; ctx.fillStyle = '#e8566a'; ctx.beginPath(); ctx.arc(hx - 2.5, hy, 3.2, 0, TAU); ctx.arc(hx + 2.5, hy, 3.2, 0, TAU); ctx.lineTo(hx, hy + 6); ctx.fill(); }
     }
   };
   for (let r = 0; r < ROWS; r++) {
@@ -1365,16 +1437,16 @@ function drawHUD() {
   const y = topPad + 50;
   text(`ステージ ${run.stage + 1}`, 98, y, 30, CREAM, 'left', 900);
   // the cats of this stage, one small tank each, beaten ones faded
-  const es = STAGES[run.stage].join('').replace(/[^a-gB]/g, '');
-  // the row sits between the stage label (ends near x 256 for "ステージ 50") and the player's lives; up to 7 cats fit (2026-12-16)
-  const rowL = 268, rowR = W - 224, n = es.length;
+  const es = STAGES[run.stage].join('').replace(/[^a-i]/g, '');
+  // the row sits between the stage label (longer from stage 100 on) and the player's lives; up to 7 cats fit
+  ctx.font = `900 30px ${FONT}`; const rowL = Math.max(268, 98 + ctx.measureText(`ステージ ${run.stage + 1}`).width + 26), rowR = W - 224, n = es.length;
   const gap = Math.min(46, (rowR - rowL - 34) / Math.max(1, n - 1)), x0 = (rowL + rowR) / 2 - (n - 1) * gap / 2;
   for (let i = 0; i < n; i++) {
     ctx.globalAlpha = run.dead.has(i) ? 0.25 : 1;
-    drawTank(x0 + i * gap, y, 0, 0, KINDS[es[i]].color, 34, { coat: KINDS[es[i]].coat, icon: true });
+    drawTank(x0 + i * gap, y, 0, 0, KINDS[es[i]].color, 34, { coat: KINDS[es[i]].coat, sleep: es[i] === 'a', icon: true });
   }
   ctx.globalAlpha = 1;
-  drawTank(W - 196, y, 0, 0, PLAYER_COL, 32, { player: true, coat: 'player', look: looks(), icon: true });
+  drawTank(W - 196, y, 0, 0, PLAYER_COL, 32, { player: true, coat: 'player', tank: saved.tank, icon: true });
   text(`×${run.lives}`, W - 172, y + 2, 28, CREAM, 'left', 900);
   if (scene === 'play') { // pause button
     const p = PAUSE_BTN(), pim = art('ui_btn_pause');
@@ -1404,7 +1476,9 @@ function drawTray() {
   const my = (stripTop + stripBot) / 2;
   const pk = 1 + 0.35 * hudPop * hudPop;
   ctx.save(); ctx.translate(58, my); ctx.scale(pk, pk); drawFishIcon(0, 0, 18); ctx.restore();
-  ctx.save(); ctx.translate(92, my + 2); ctx.scale(pk, pk); text(`${saved.fish}`, 0, 0, 32, hudPop > 0.3 ? '#ffe27a' : CREAM, 'left', 900); ctx.restore();
+  ctx.save(); ctx.translate(92, my + 2); ctx.scale(pk, pk); text(`${saved.fish}`, 0, 0, 32, hudPop > 0.3 ? '#ffe27a' : CREAM, 'left', 900);
+  if (state.got && scene === 'play') text(`+${state.got}`, ctx.measureText(`${saved.fish}`).width + 12, 0, 28, '#ffe27a', 'left', 900);
+  ctx.restore();
   let stick = null; for (const v of ptrs.values()) if (v.role === 'stick') stick = v;
   const R = tune.stick_radius;
   if (stick && scene === 'play') {
@@ -1443,20 +1517,9 @@ function drawButton(b, i = 0) {
   if (k <= 0.01) return;
   const down = pressedBtn && pressedBtn.scene === scene && sceneT < pressedBtn.until && Math.abs(pressedBtn.x - b.x) < 1 && Math.abs(pressedBtn.y - b.y) < 1;
   ctx.save(); ctx.translate(b.x, b.y + (down ? 4 : 0)); ctx.scale(k * (down ? 0.97 : 1), k * (down ? 0.97 : 1)); ctx.translate(-b.x, -b.y);
-  ctx.globalAlpha = Math.min(1, k);
+  ctx.globalAlpha = Math.min(1, k) * (b.off ? 0.55 : 1);
   drawButtonFace(b, down);
   ctx.restore();
-}
-function drawChips(list, cx, cy) {
-  // stats as separate chips instead of a dotted line
-  ctx.font = `700 23px ${FONT}`;
-  const ws = list.map(t => ctx.measureText(t).width + 28), gap = 10, tot = ws.reduce((a, b) => a + b, 0) + gap * (list.length - 1);
-  let x = cx - tot / 2;
-  list.forEach((t, i) => {
-    ctx.fillStyle = 'rgba(20,40,10,0.4)'; rrect(x, cy - 19, ws[i], 38, 19); ctx.fill();
-    text(t, x + ws[i] / 2, cy + 1, 23, CREAM, 'center', 700);
-    x += ws[i] + gap;
-  });
 }
 function drawButtonFace(b, down = false) {
   const x = b.x - b.w / 2, y = b.y - b.h / 2;
@@ -1476,12 +1539,13 @@ function drawTitle() {
   const tim = art('ui_title');
   if (tim) ctx.drawImage(tim, W / 2 - 330, cy - 128, 660, 660 * tim.height / tim.width); else drawPlaque(W / 2, cy, 600, 250);
   textStroke('すず がっせん', W / 2, cy - 52, 52, '#fffdf2', LEAF, 12);
-  textStroke('ねこタンク', W / 2, cy + 34, 100, PLAYER_COL, LEAF, 16);
-  drawTank(W / 2 - 232, cy + 96, -0.2, -0.6, PLAYER_COL, 70, { player: true, coat: 'player', look: looks(), t: sceneT });
+  textStroke('ニャンク', W / 2, cy + 34, 112, PLAYER_COL, LEAF, 16);
+  drawTank(W / 2 - 232, cy + 96, -0.2, -0.6, PLAYER_COL, 70, { player: true, coat: 'player', tank: saved.tank, t: sceneT });
   drawTank(W / 2 + 232, cy + 96, 0.25, Math.PI + 0.5, KINDS.c.color, 70, { coat: 'calico', t: sceneT, id: 3 });
   ctx.restore();
   drawButtons();
   text(art('ui_title') ? 'おとは 試作中' : '仮の絵と音で 試作中', W / 2, H - botPad - 40, 23, 'rgba(255,248,230,0.75)', 'center', 700);
+  if (saved.refund > 0) text(`かいぞうの パーツは にぼし ${saved.refund}こに もどりました`, W / 2, H - botPad - 84, 25, CREAM, 'center', 800);
 }
 function drawHowto() {
   dim();
@@ -1490,7 +1554,7 @@ function drawHowto() {
   const top = cy - 300;
   if (howPage === 0) {
     textStroke('あそびかた（1/3）', W / 2, top, 40, '#fffdf2', INK, 8);
-    text('あいての ねこタンクを ぜんぶ まいらせたら クリア', W / 2, top + 70, 26, INK);
+    text('あいての ニャンクを ぜんぶ まいらせたら クリア', W / 2, top + 70, 26, INK);
     CONTROLS.forEach((c, i) => {
       const y = top + 200 + i * 160;
       ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 280, y - 50, 560, 104, 18); ctx.fill();
@@ -1498,7 +1562,7 @@ function drawHowto() {
       text(`${c[1]} → ${c[2]}`, W / 2 - 260, y + 20, 30, INK, 'left', 900);
     });
     drawFishIcon(W / 2 - 250, top + 528, 14);
-    text('まいった ねこの にぼしを ひろって かいぞう', W / 2 - 226, top + 530, 24, INK, 'left', 900);
+    text('にぼしを ためて せんしゃを かおう', W / 2 - 226, top + 530, 24, INK, 'left', 900);
   } else if (howPage === 1) {
     textStroke('のはらの きまり（2/3）', W / 2, top, 40, '#fffdf2', INK, 8);
     const rows = [
@@ -1507,26 +1571,26 @@ function drawHowto() {
       [3, '小川', 'すずは こえる。タンクは わたれない'],
     ];
     rows.forEach(([type, name, note], i) => {
-      const y = top + 100 + i * 110;
-      ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 290, y - 48, 580, 100, 18); ctx.fill();
+      const y = top + 84 + i * 98;
+      ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 290, y - 46, 580, 94, 18); ctx.fill();
       drawBlockAt(W / 2 - 270, y - 24, type);
       text(name, W / 2 - 190, y - 18, 26, INK, 'left', 900);
       text(note, W / 2 - 190, y + 18, 23, OLIVE, 'left', 800);
     });
-    // the four bells: the look tells what it does, whoever fires it
-    ['silver', 'gold', 'fire_silver', 'fire_gold'].forEach((type, i) => {
-      const y = top + 418 + i * 50, bl = BELLS[type];
+    // the five bells: the look tells what it does, whoever fires it
+    ['silver', 'gold', 'fire_silver', 'fire_gold', 'pink'].forEach((type, i) => {
+      const y = top + 354 + i * 46, bl = BELLS[type];
       ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 290, y - 22, 580, 44, 14); ctx.fill();
       drawBellAt(W / 2 - 240, y, 13, type, Math.PI);
       text(bl.name.replace(' すず', '').replace('の', ''), W / 2 - 190, y + 1, 23, INK, 'left', 900);
       text(bl.note, W / 2 + 270, y + 1, 23, OLIVE, 'right', 800);
     });
-    text('すずは だれの でも あたる。じぶんのにも ちゅうい', W / 2, top + 622, 22, '#a0452a', 'center', 800);
+    text('すずは だれの でも あたる。じぶんのにも ちゅうい', W / 2, top + 586, 23, '#a0452a', 'center', 800);
   } else {
     textStroke('あいての ねこ（3/3）', W / 2, top, 40, '#fffdf2', INK, 8);
     Object.values(KINDS).forEach((k, i) => {
-      const y = top + 72 + i * 68;
-      drawTank(W / 2 - 236, y, 0, 0, k.color, 48 * (k.rad ? Math.min(1.1, k.rad / tune.tank_radius * 0.85) : 1), { coat: k.coat, sleep: k.mode === 'sleep', t: sceneT, id: i });
+      const y = top + 66 + i * 61;
+      drawTank(W / 2 - 236, y, 0, 0, k.color, 46 * (k.rad ? Math.min(1.1, k.rad / tune.tank_radius * 0.85) : 1), { coat: k.coat, sleep: k.mode === 'sleep', t: sceneT, id: i });
       text(k.name, W / 2 - 190, y, 26, INK, 'left', 900);
       text(k.note, W / 2 - 40, y, 23, OLIVE, 'left', 800);
     });
@@ -1548,79 +1612,125 @@ function drawStreamAt(x, y) { // one stream tile off the board
   for (let k = -C; k < C * 2; k += 14) { ctx.beginPath(); ctx.moveTo(x + k, y); ctx.lineTo(x + k - C, y + C); ctx.stroke(); }
   ctx.restore();
 }
-function drawGarage() {
-  textStroke('かいぞう', W / 2, topPad + 64, 52, '#fffdf2', INK, 10);
+// Break a line where a full-width space or 。 is, so it fits w.
+function lines(str, size, w, weight = 800) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  const out = []; let cur = '';
+  for (const part of str.split(/(?<=[ 。、：])/)) { if (cur && ctx.measureText((cur + part).trim()).width > w) { out.push(cur.trim()); cur = part; } else cur += part; }
+  out.push(cur.trim()); return out;
+}
+function textLines(str, x, y, size, c, align, w, weight = 800) { const ls = lines(str, size, w, weight); ls.forEach((l, i) => text(l, x, y + i * size * 1.35, size, c, align, weight)); return ls.length; }
+function drawPurse() {
   const pk = 1 + 0.35 * hudPop * hudPop;
-  ctx.save(); ctx.translate(W - 150, topPad + 64); ctx.scale(pk, pk); drawFishIcon(0, 0, 18); ctx.restore();
-  ctx.save(); ctx.translate(W - 118, topPad + 66); ctx.scale(pk, pk); text(`${saved.fish}`, 0, 0, 34, hudPop > 0.3 ? '#ffe27a' : CREAM, 'left', 900); ctx.restore();
-  // the tank as it is now, turning on a card
-  drawPlaque(W / 2, topPad + 205, 420, 200);
-  drawTank(W / 2, topPad + 211, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.7, PLAYER_COL, 150, { player: true, coat: 'player', look: looks(), rat: 0.6, t: sceneT, treadPh: sceneT * 30 });
-  const ps = pstat();
-  drawChips([`すず ${ps.shots}こ`, BELLS[ps.bell].fast ? 'すず はやい' : 'すず ふつう', BELLS[ps.bell].bounces ? 'はね返る' : 'はね返らない', `はやさ ${ps.speed.toFixed(1)}`].concat(ps.armor ? ['よろい'] : []), W / 2, topPad + 340);
-  // the slot's parts
-  for (const c of garageCards()) {
-    const { q, slot } = c, own = saved.owned[slot].includes(q.id), on = saved.equip[slot] === q.id;
-    const x = c.x - c.w / 2, y = c.y - c.h / 2;
-    const ck = easeBack((sceneT - 0.08 - PARTS[slot].indexOf(q) * 0.04) / 0.3);
-    const pop = cardPop.id === slot + q.id ? 1 + 0.05 * Math.sin(Math.min(1, (sceneT - cardPop.t) / 0.25) * Math.PI) : 1;
+  ctx.save(); ctx.translate(W - 158, topPad + 54); ctx.scale(pk, pk); drawFishIcon(0, 0, 18); ctx.restore();
+  ctx.save(); ctx.translate(W - 126, topPad + 56); ctx.scale(pk, pk); text(`${saved.fish}`, 0, 0, 34, hudPop > 0.3 ? '#ffe27a' : CREAM, 'left', 900); ctx.restore();
+}
+function drawShop() {
+  textStroke('せんしゃ', W / 2, topPad + 56, 50, '#fffdf2', INK, 10);
+  drawPurse();
+  // the one you are looking at
+  const q = tankOf(shop.sel), y = topPad + 218, L = W / 2 - 100;
+  drawPlaque(W / 2, y, 678, 252);
+  drawTank(W / 2 - 220, y + 4, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.6, PLAYER_COL, 150, { player: true, coat: 'player', tank: q.id, rat: 0.6, t: sceneT });
+  text(q.name, L, y - 82, 33, INK, 'left', 900);
+  textLines(q.note, L, y - 40, 24, OLIVE, 'left', 390, 800);
+  const sp = q.speed ?? tune.player_speed, dots = Math.round(clamp((sp - 0.5) / 0.32, 1, 5));
+  text('はやさ', L, y + 38, 24, INK, 'left', 800);
+  for (let i = 0; i < 5; i++) { ctx.fillStyle = i < dots ? PLAYER_COL : '#dcd6bd'; rrect(L + 92 + i * 30, y + 27, 24, 20, 6); ctx.fill(); }
+  text('すず', L, y + 78, 24, INK, 'left', 800);
+  const shots = q.shots ?? tune.player_shots;
+  for (let i = 0; i < shots; i++) drawBellAt(L + 104 + i * 32, y + 78, 11, q.bell, Math.PI);
+  for (const c of shopCards()) {
+    const t = c.q, own = saved.tanks.includes(t.id), on = saved.tank === t.id, sel = shop.sel === t.id, x = c.x - c.w / 2, cy = c.y - c.h / 2;
+    const ck = easeBack((sceneT - 0.05 - TANKS.indexOf(t) * 0.025) / 0.28), pop = cardPop.id === t.id ? 1 + 0.05 * Math.sin(clamp((sceneT - cardPop.t) / 0.25, 0, 1) * Math.PI) : 1;
+    if (ck <= 0.01) continue;
     ctx.save(); ctx.translate(c.x, c.y); ctx.scale(ck * pop, ck * pop); ctx.translate(-c.x, -c.y); ctx.globalAlpha = Math.min(1, ck);
-    ctx.fillStyle = LEAF; rrect(x, y + 5, c.w, c.h, 20); ctx.fill();
-    ctx.fillStyle = on ? '#ffeccc' : CREAM; rrect(x, y, c.w, c.h, 20); ctx.fill();
-    if (on) { ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 5; rrect(x + 2, y + 2, c.w - 4, c.h - 4, 18); ctx.stroke(); }
-    ctx.globalAlpha = own ? 1 : 0.55;
-    drawTank(x + 66, c.y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 76, { player: true, coat: 'player', look: looks({ [slot]: q }) });
-    if (q.bell) drawBellAt(x + 100, c.y - 26, 11, q.bell, Math.PI * 0.25); // the bell this part fires
-    ctx.globalAlpha = 1;
-    text(q.name, x + 124, c.y - 20, 30, INK, 'left', 900);
-    text(q.note, x + 124, c.y + 22, 23, OLIVE, 'left', 700);
-    const tag = on ? 'つけてる' : own ? 'つける' : `${q.price}`;
-    const tx = x + c.w - 74, can = own || saved.fish >= q.price;
-    ctx.fillStyle = on ? PLAYER_COL : can ? LEAF_LIGHT : '#c9c3a8'; rrect(tx - 58, c.y - 24, 116, 48, 24); ctx.fill();
-    if (!own) { ctx.save(); ctx.translate(tx - 32, c.y); drawFishIcon(0, 0, 11); ctx.restore(); text(tag, tx + 14, c.y + 2, 26, '#fffdf2', 'center', 900); }
-    else text(tag, tx, c.y + 2, 23, '#fffdf2', 'center', 900);
+    ctx.fillStyle = LEAF; rrect(x, cy + 5, c.w, c.h, 20); ctx.fill();
+    ctx.fillStyle = on ? '#ffeccc' : CREAM; rrect(x, cy, c.w, c.h, 20); ctx.fill();
+    if (sel) { ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 5; rrect(x + 2, cy + 2, c.w - 4, c.h - 4, 18); ctx.stroke(); }
+    drawTank(x + 68, c.y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 100, { player: true, coat: 'player', tank: t.id });
+    text(t.price ? t.name : 'ふつう', x + 130, c.y - 28, 28, INK, 'left', 900);
+    const can = saved.fish >= t.price, tw = own ? 130 : 150;
+    ctx.fillStyle = on ? PLAYER_COL : own ? LEAF_LIGHT : can ? '#c9651a' : '#8f8a72'; rrect(x + 130, c.y + 6, tw, 46, 23); ctx.fill();
+    if (own) text(on ? 'のってる' : 'のる', x + 130 + tw / 2, c.y + 30, 24, '#fffdf2', 'center', 900);
+    else { drawFishIcon(x + 162, c.y + 29, 12); text(`${t.price}`, x + 184, c.y + 31, 27, '#fffdf2', 'left', 900); }
     ctx.restore();
   }
-  const last = garageCards().slice(-1)[0];
-  if (garage.msg && sceneT - garage.msgT < 2.2) textStroke(garage.msg, W / 2, last.y + last.h / 2 + 46, 28, '#fffdf2', INK, 7);
-  else text('にぼしは まいった ねこが おとす。ひろって ためよう', W / 2, last.y + last.h / 2 + 46, 23, 'rgba(255,248,230,0.88)', 'center', 800);
+  const my = shopCards().slice(-1)[0].y + 106;
+  if (shop.msg && sceneT - shop.msgT < 2.4) textStroke(shop.msg, W / 2, my, 28, '#fffdf2', INK, 7);
+  else text('めんに あわせて えらぼう。クリアすると にぼしが もらえる', W / 2, my, 23, 'rgba(255,248,230,0.9)', 'center', 800);
 }
+function drawSelect() {
+  const a = AREAS[pick.area];
+  textStroke(a.name, W / 2, topPad + 62, 46, '#fffdf2', INK, 10);
+  text(`エリア ${pick.area + 1}／${AREAS.length}　ステージ ${a.from + 1}〜${areaEnd(pick.area)}`, W / 2, topPad + 120, 25, CREAM, 'center', 800);
+  text('ノーミスと はやわざで にぼしが ふえる', W / 2, topPad + 160, 23, 'rgba(255,248,230,0.85)', 'center', 700);
+  for (const c of stageCards()) {
+    const open = c.i < saved.best, m = saved.marks[c.i] || 0, x = c.x - c.w / 2, y = c.y - c.h / 2, now = c.i === saved.best - 1 && !(m & 1);
+    ctx.globalAlpha = open ? 1 : 0.45;
+    ctx.fillStyle = LEAF; rrect(x, y + 5, c.w, c.h, 18); ctx.fill();
+    ctx.fillStyle = now ? '#ffeccc' : CREAM; rrect(x, y, c.w, c.h, 18); ctx.fill();
+    if (now) { ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 5; rrect(x + 2, y + 2, c.w - 4, c.h - 4, 16); ctx.stroke(); }
+    text(`${c.i + 1}`, x + 50, c.y - 24, 38, INK, 'center', 900);
+    if (open) {
+      const es = [...STAGES[c.i].join('').replace(/[^a-i]/g, '')], gap = Math.min(34, 212 / Math.max(1, es.length - 1));
+      es.forEach((ch, i) => drawTank(x + 104 + i * gap, c.y - 26, Math.PI / 2, Math.PI / 2, KINDS[ch].color, 36, { coat: KINDS[ch].coat, sleep: ch === 'a', icon: true }));
+      [['ノーミス', 2], ['はやわざ', 4]].forEach(([label, bit], i) => {
+        const px = x + 24 + i * 146; ctx.fillStyle = m & bit ? LEAF_LIGHT : '#e6dfc6'; rrect(px, c.y + 12, 138, 38, 19); ctx.fill();
+        text(label, px + 69, c.y + 32, 23, m & bit ? '#fffdf2' : '#8c8467', 'center', 800);
+      });
+    } else text('まだ いけない', x + 200, c.y - 2, 25, OLIVE, 'center', 800);
+    ctx.globalAlpha = 1;
+  }
+}
+function introTop() { return Math.max(topPad + 108, H * 0.45 - 310); }
 function drawIntro() {
   dim();
-  const cy = H * 0.42;
-  drawPlaque(W / 2, cy, 520, 400);
+  const top = introTop(), cx = W / 2;
+  drawPlaque(cx, top + 305, 600, 610);
   const area = AREAS[areaOf(run.stage)];
-  text(area.name, W / 2, cy - 150, 26, LEAF_LIGHT, 'center', 900);
-  textStroke(`ステージ ${run.stage + 1}`, W / 2, cy - 100, 60, '#fffdf2', INK, 12);
+  text(area.name, cx, top + 48, 26, LEAF_LIGHT, 'center', 900);
+  textStroke(`ステージ ${run.stage + 1}`, cx, top + 102, 60, '#fffdf2', INK, 12);
   const left = enemies().filter(t => t.alive);
-  text(`ねこタンク ${left.length}だい`, W / 2, cy - 30, 30, INK);
-  const gap = Math.min(70, 400 / Math.max(1, left.length));
-  left.forEach((t, i) => drawTank(W / 2 + (i - (left.length - 1) / 2) * gap, cy + 40, Math.PI / 2, Math.PI / 2, t.col, 56 * (t.rad / tune.tank_radius) , { coat: t.k.coat, sleep: t.k.mode === 'sleep', icon: true }));
-  text(`ライフ ×${run.lives}`, W / 2, cy + 116, 26, OLIVE);
+  text(`ニャンク ${left.length}だい`, cx, top + 166, 28, INK);
+  const gap = Math.min(66, 440 / Math.max(1, left.length));
+  left.forEach((t, i) => drawTank(cx + (i - (left.length - 1) / 2) * gap, top + 222, Math.PI / 2, Math.PI / 2, t.col, 56 * (t.rad / tune.tank_radius), { coat: t.k.coat, sleep: t.k.mode === 'sleep', icon: true }));
+  const note = NOTES[run.stage + 1];
+  if (note) { const n = lines(note, 25, 520).length; textLines(note, cx, top + (n > 1 ? 268 : 290), 25, '#a0452a', 'center', 520, 900); }
+  // the tank you go out with
+  ctx.fillStyle = '#f1f6e4'; rrect(cx - 270, top + 322, 540, 142, 22); ctx.fill();
+  const q = tankOf(saved.tank); ctx.font = `900 30px ${FONT}`;
+  const nw = ctx.measureText(q.name).width, x0 = cx - (nw + 92) / 2;
+  drawTank(x0 + 40, top + 372, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 84, { player: true, coat: 'player', tank: q.id });
+  text(q.name, x0 + 92, top + 374, 30, INK, 'left', 900);
+  text(q.note, cx, top + 438, 23, OLIVE, 'center', 800);
+  text(`ライフ ×${run.lives}　はやわざ ${targetTime(run.stage)}びょう`, cx, top + 500, 25, OLIVE);
   ctx.globalAlpha = 0.6 + 0.4 * Math.sin(sceneT * 5);
-  text('タップで スタート', W / 2, cy + 162, 28, '#b0561e', 'center', 900);
+  text('タップで スタート', cx, top + 556, 28, '#b0561e', 'center', 900);
   ctx.globalAlpha = 1;
+  drawButtons();
 }
-function clearBox() { const cy = H * 0.44; return { cy, top: cy - 250 }; }
+function clearBox() { const cy = H * 0.46; return { cy, top: cy - 300 }; }
 function drawClear() {
   ctx.globalAlpha = easeOut(sceneT / 0.3); dim(); ctx.globalAlpha = 1;
-  const { cy, top } = clearBox();
+  const { cy, top } = clearBox(), pay = state.pay || { clear: 0, nohit: 0, fast: 0, time: 0 };
   const pk = easeBack(sceneT / 0.35);
   ctx.save(); ctx.translate(W / 2, cy); ctx.scale(0.9 + 0.1 * pk, 0.9 + 0.1 * pk); ctx.translate(-W / 2, -cy);
-  ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy, 520, 500); ctx.globalAlpha = 1;
+  ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy, 540, 600); ctx.globalAlpha = 1;
   ctx.restore();
   const tk = easeBack((sceneT - 0.08) / 0.4);
-  ctx.save(); ctx.translate(W / 2, top + 90); ctx.scale(tk, tk);
-  textStroke('クリア！', 0, 0, 96, '#ffe27a', '#8a4a12', 16);
+  ctx.save(); ctx.translate(W / 2, top + 88); ctx.scale(tk, tk);
+  textStroke('クリア！', 0, 0, 92, '#ffe27a', '#8a4a12', 16);
   ctx.restore();
-  // にぼし count up, then the bonus line
-  const n = Math.round(state.got * easeOut((sceneT - 0.3) / 0.5));
-  if (sceneT > 0.25 && state.got > 0) {
-    ctx.save(); ctx.translate(W / 2 - 96, top + 186); drawFishIcon(0, 0, 20); ctx.restore();
-    text(`にぼし +${n}`, W / 2 - 62, top + 188, 38, INK, 'left', 900);
-  }
-  if (sceneT > 0.25 && state.got === 0) text(`ステージ ${run.stage + 1}`, W / 2, top + 188, 34, INK, 'center', 700);
-  if (run.lifeUp && sceneT > 0.6) text(`${AREAS[areaOf(run.stage)].name} クリア！ ライフ +1`, W / 2, top + 236, 28, '#a0452a', 'center', 900);
+  if (sceneT <= 0.25) return;
+  const n = Math.round(state.got * easeOut((sceneT - 0.3) / 0.5)); // にぼし count up
+  drawFishIcon(W / 2 - 96, top + 176, 20); text(`にぼし +${n}`, W / 2 - 62, top + 178, 38, INK, 'left', 900);
+  [['ノーミス', pay.nohit], [`はやわざ ${Math.ceil(pay.time)}／${targetTime(run.stage)}びょう`, pay.fast]].forEach(([label, v], i) => {
+    const y = top + 236 + i * 50;
+    ctx.fillStyle = v ? '#e4efcf' : '#efe9d6'; rrect(W / 2 - 210, y - 21, 420, 42, 21); ctx.fill();
+    text(label, W / 2 - 188, y + 1, 24, v ? INK : '#8c8467', 'left', 800); text(v ? `+${v}` : 'なし', W / 2 + 188, y + 1, 24, v ? '#b0561e' : '#8c8467', 'right', 900);
+  });
+  if (run.lifeUp && sceneT > 0.6) text(`${AREAS[areaOf(run.stage)].name} クリア！ ライフ +1`, W / 2, top + 334, 27, '#a0452a', 'center', 900);
 }
 function drawOver() {
   const cy = H * 0.45;
@@ -1634,16 +1744,16 @@ function drawOver() {
 }
 function drawResults() {
   const cy = H * 0.38;
-  drawPlaque(W / 2, cy + 40, 560, 520);
+  drawPlaque(W / 2, cy + 10, 560, 440);
   textStroke('ぜんぶ クリア！', W / 2, cy - 120, 56, '#ffe27a', '#8a4a12', 12);
-  text(`まいらせた ねこタンク ${run.kills}だい`, W / 2, cy - 30, 30, INK);
+  text(`まいらせた ニャンク ${run.kills}だい`, W / 2, cy - 30, 30, INK);
   text(`やられた かず ${run.misses}`, W / 2, cy + 20, 28, OLIVE);
-  drawTank(W / 2, cy + 110, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 90, { player: true, coat: 'player', look: looks(), t: sceneT });
+  drawTank(W / 2, cy + 110, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 90, { player: true, coat: 'player', tank: saved.tank, t: sceneT });
   drawButtons();
 }
 function drawFigures() {
   dim();
-  textStroke('ねこタンク と のはら', W / 2, topPad + 60, 40, '#fffdf2', INK, 8);
+  textStroke('ニャンク と のはら', W / 2, topPad + 60, 40, '#fffdf2', INK, 8);
   const all = [['じぶん', 'player'], ...Object.entries(KINDS).map(([key, k]) => [k.name, key])];
   all.forEach(([name, key], i) => {
     const x = W / 2 + ((i % 3) - 1) * 210, y = topPad + 170 + Math.floor(i / 3) * 170;
@@ -1652,7 +1762,7 @@ function drawFigures() {
       { player: !k, coat: k ? k.coat : 'player', rat: 1, t: state.t, id: i, treadPh: state.t * 40 });
     textStroke(name, x, y + 70, 26, '#fffdf2', INK, 6);
   });
-  const by = topPad + 700;
+  const by = topPad + 870;
   [1, 2, 3].forEach((tp, i) => { drawBlockAt(W / 2 - 170 + i * 130, by, tp); });
 }
 
@@ -1682,7 +1792,7 @@ function tick() {
 }
 function drawFrame() {
   scenes[scene].draw();
-  const show = scene === 'title' || scene === 'pause' || scene === 'over' || scene === 'results'; // garage and how-to have their own back at the bottom
+  const show = scene === 'title' || scene === 'pause' || scene === 'over' || scene === 'results'; // the other pages have their own back at the bottom
   shelfEl.style.display = show ? 'flex' : 'none';
 }
 function frame() { tick(); requestAnimationFrame(frame); }

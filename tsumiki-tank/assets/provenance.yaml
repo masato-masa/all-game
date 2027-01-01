@@ -253,3 +253,109 @@
   tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
   date: 2026-12-15
   ships: true
+# 2027-01-01: 戦車7台・ふたねこ・よびねこ・ふた・もも色の鈴・ねぼすけの起きた顔（art-src/sheetH〜J、tools/art/make_tanks.py）
+- path: assets/spr_tank_boat_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_boat_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_heavy_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_heavy_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_mower_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_mower_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_racer_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_racer_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_spring_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_spring_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_star_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_star_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_triple_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_tank_triple_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_bell_pink.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_cat_lid_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_cat_lid_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_cat_mother_cart.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_cat_mother_head.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_cat_sleepy_head_awake.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_lid.png
+  origin: ai
+  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
