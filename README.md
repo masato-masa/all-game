@@ -61,7 +61,7 @@ bash scripts/sync-games.sh --stamp    # shelf-back.js だけ直したとき（�
 git add -A && git commit -m "棚: nyandoku を最新に" && git push   # push すると Pages に出る
 ```
 
-- 作り方は 4 つ。`vite` は各リポジトリの既定のブランチ（main・master など）を clone して、base を `/all-game/<フォルダ>/` にして `vite build`。`ghpages` は gh-pages の中身を写す（数式パズルは Flutter 製で、ここでは作れないため）。`static` は中身をそのまま写す（アルバム 7242）。`proto` は非公開で開発している 1 枚ものの `prototypes/<フォルダ>/` から index.html・config.js・assets/ だけ写す（ねこタンク・ロボアリーナ）。
+- 作り方は 4 つ。`vite` は各リポジトリの既定のブランチ（main・master など）を clone して、base を `/all-game/<フォルダ>/` にして `vite build`。`ghpages` は gh-pages の中身を写す（数式パズルは Flutter 製で、ここでは作れないため）。`static` は中身をそのまま写す（アルバム 7242）。`proto` は非公開で開発している 1 枚ものの `prototypes/<フォルダ>/` から index.html・config.js・assets/ だけ写す（ニャンク・ロボアリーナ）。
 - 写したあと、`/<repo>/` で始まる絶対パスを `/all-game/<フォルダ>/` に直し、`index.html` に `../shelf-back.js` を差し込む（ゲーム自身が棚へのリンクを持っていれば差し込まない。にゃんだまディフェンスは自前のボタン）。
 - `shelf-back.js` は「ゲーム棚へ戻る」丸ボタン。四隅のうち下に何もない隅にだけ出て、盤やボタンに重なる画面では隠れる。`games.txt` の 5 列目（tl/bl/tr/br、`tl+62` のようにずらせる）に隅を書いたゲームは、押せるものに重ならないかぎりいつもそこに出す。読み込みには中身のハッシュを `?v=` で付けて、古い版がキャッシュに残らないようにしてある。URL に `shelfdebug` を付けると、各隅を使わない理由が画面に出る。
 - 各フォルダの `.shelf-source` に、元のリポジトリ・コミット・写した日がある。
@@ -73,7 +73,7 @@ git add -A && git commit -m "棚: nyandoku を最新に" && git push   # push �
 `.github/workflows/sync-games.yml` が 5 分ごとに `scripts/auto-sync.sh` を動かす。`scripts/games.txt` の各ゲームについて、リポジトリの今の先頭（main など既定のブランチ。数式パズルだけ gh-pages）と、棚に写したときのコミット（`<フォルダ>/.shelf-source`）を比べ、進んだものだけ `sync-games.sh` で作り直して、1 回につき 1 コミットで main に push する。何も進んでいなければ何も書かない。反映はたいてい 5〜15 分（GitHub が混むと定期実行が遅れる）。
 
 - **すぐ反映したいとき（Claude のセッション向け）**: ゲームのリポジトリに push したあと、この棚の `scripts/sync-now.txt` に 1 行（日付とリポジトリ名）足して main に push する。それで自動更新がすぐ走る。`gh api -X POST repos/masato-masa/all-game/actions/workflows/sync-games.yml/dispatches -f ref=main` でも動く（`-f 'inputs[games]=nyandoku'` のようにフォルダ名を付けると、進んでいなくても作り直す）。Actions の画面の「棚の自動更新」→「Run workflow」からも同じ。
-- **非公開のリポジトリ**（`proto` の ねこタンク・ロボアリーナなど）は、リポジトリの Secrets（Settings → Secrets and variables → Actions）の `GAMES_READ_TOKEN` で読む。中身は masato-masa の全リポジトリを「Contents: Read-only」で読めるだけの fine-grained token。鍵が無いあいだは非公開のものだけ飛ばして、ログに「鍵が未登録」と出す。鍵が切れたら警告が出る。
+- **非公開のリポジトリ**（`proto` の ニャンク・ロボアリーナなど）は、リポジトリの Secrets（Settings → Secrets and variables → Actions）の `GAMES_READ_TOKEN` で読む。中身は masato-masa の全リポジトリを「Contents: Read-only」で読めるだけの fine-grained token。鍵が無いあいだは非公開のものだけ飛ばして、ログに「鍵が未登録」と出す。鍵が切れたら警告が出る。
 - 作り直しに失敗したゲームは、棚の版を前のまま残し、`scripts/sync-failed.txt` に残す。同じコミットのままなら作り直さず、次のコミットが来たらまた試す。ほかのゲームは止めない。
 - 新しいゲームは `scripts/games.txt` に 1 行足すだけでよい（鍵の設定は要らない）。
 
