@@ -253,7 +253,7 @@
   tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
   date: 2026-12-15
   ships: true
-# 2027-01-01: 戦車7台・ふたねこ・よびねこ・ふた・もも色の鈴・ねぼすけの起きた顔（art-src/sheetH〜J、tools/art/make_tanks.py）
+# 2027-01-01: 戦車6台・ふたねこ・よびねこ・ふた・もも色の鈴・ねぼすけの起きた顔（art-src/sheetH〜J、tools/art/make_tanks.py）
 - path: assets/spr_tank_boat_cart.png
   origin: ai
   tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
@@ -270,16 +270,6 @@
   date: 2027-01-01
   ships: true
 - path: assets/spr_tank_heavy_head.png
-  origin: ai
-  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
-  date: 2027-01-01
-  ships: true
-- path: assets/spr_tank_mower_cart.png
-  origin: ai
-  tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
-  date: 2027-01-01
-  ships: true
-- path: assets/spr_tank_mower_head.png
   origin: ai
   tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
   date: 2027-01-01
@@ -357,5 +347,30 @@
 - path: assets/spr_lid.png
   origin: ai
   tool: "ChatGPT image generation (chatgpt.com), background keyed out and resized"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_cat_fluffy_shorn_cart.png
+  origin: ai
+  tool: "the ChatGPT-made spr_cat_sleepy_cart.png, recoloured by tools/art/make_shorn.py"
+  date: 2027-01-01
+  ships: true
+- path: assets/spr_cat_fluffy_shorn_head.png
+  origin: ai
+  tool: "the ChatGPT-made spr_cat_sleepy_head_awake.png, recoloured by tools/art/make_shorn.py"
+  date: 2027-01-01
+  ships: true
+- path: assets/fx_fur_cream_1.png
+  origin: ai
+  tool: "the ChatGPT-made fx_fur_1.png, recoloured by tools/art/make_shorn.py"
+  date: 2027-01-01
+  ships: true
+- path: assets/fx_fur_cream_2.png
+  origin: ai
+  tool: "the ChatGPT-made fx_fur_2.png, recoloured by tools/art/make_shorn.py"
+  date: 2027-01-01
+  ships: true
+- path: assets/fx_fur_cream_3.png
+  origin: ai
+  tool: "the ChatGPT-made fx_fur_3.png, recoloured by tools/art/make_shorn.py"
   date: 2027-01-01
   ships: true
