@@ -32,7 +32,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=2087e5e"></script>
+<script src="config.js?v=733f4f3"></script>
 <script>
 'use strict';
 // ニャンク: drive a cat tank across a meadow, ring bells off the rocks and cut through the grass until
@@ -87,8 +87,8 @@ const PIXEL = false;
 const FONT = '"Hiragino Maru Gothic ProN","Hiragino Sans","M PLUS Rounded 1c","Noto Sans JP","Yu Gothic",sans-serif';
 const TITLE = 'ニャンク';
 const CONTROLS = [ // shown on the how-to page
-  ['がめんの どこでも', 'おして ずらす', 'その むきへ はしる'],
-  ['がめんの どこでも', 'ポンと タップ', 'その ばしょへ うつ'],
+  ['画面のどこでも', '押してずらす', 'その向きへ走る'],
+  ['画面のどこでも', 'タップ', 'その場所へ鈴を撃つ'],
 ];
 const STICK_SHOW = 0.5; // how strongly the drive ring shows on the board while a finger slides
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
@@ -905,7 +905,7 @@ const scenes = {
   },
   pause: {
     update() { if (pressed('KeyP') || pressed('Escape') || pressed('Enter')) goScene('play'); },
-    draw() { drawWorld(); drawHUD(); drawTray(); dim(); drawPlaque(W / 2, H * 0.42 + 50, 560, 520); textStroke('ひとやすみ', W / 2, H * 0.42 - 140, 52, '#fffdf2', INK, 10); drawButtons(); },
+    draw() { drawWorld(); drawHUD(); drawTray(); dim(); drawPlaque(W / 2, H * 0.42 + 50, 560, 520); textStroke('一時停止', W / 2, H * 0.42 - 140, 52, '#fffdf2', INK, 10); drawButtons(); },
   },
   clear: {
     update(dt) { updateFx(dt); if (pressed('Enter') || pressed('Space')) nextStage(); if (pressed('KeyG')) openShop('clear'); },
@@ -938,20 +938,33 @@ const shop = { from: 'title', sel: 'std', msg: '', msgT: 0 };
 function openShop(from) { saved.refund = 0; save(saved); shop.from = from; shop.sel = saved.tank; shop.msg = ''; goScene('shop'); }
 function closeShop() { if (shop.from === 'clear') nextStage(); else goScene(shop.from); }
 function say(t) { shop.msg = t; shop.msgT = sceneT; }
-function shopCards() {
-  const top = topPad + 430, w = 332, h = 142, gap = 14;
-  return TANKS.map((q, i) => ({ q, x: W / 2 + (i % 2 ? 1 : -1) * (w + gap) / 2, y: top + Math.floor(i / 2) * (h + gap), w, h }));
+function shopCards() { // four across, two rows, under the big card
+  const top = topPad + 714, w = 164, h = 200, gap = 10;
+  return TANKS.map((q, i) => ({ q, x: W / 2 + (i % 4 - 1.5) * (w + gap), y: top + Math.floor(i / 4) * (h + 14), w, h }));
+}
+// What a tank can do, in words and numbers you can compare. up = more is better; [better, worse] says it in a word.
+function specs(id) {
+  const q = tankOf(id);
+  const sp = q.speed ?? tune.player_speed, bs = bellSpeed(q.bell), cd = q.fire_cd ?? tune.player_fire_cd;
+  return [
+    { label: '移動の速さ', v: sp, unit: 'マス/秒', up: true, say: ['速い', '遅い'] },
+    { label: '鈴が飛ぶ速さ', v: bs, unit: 'マス/秒', up: true, say: ['速い', '遅い'] },
+    { label: '同時に撃てる鈴の数', v: q.shots ?? tune.player_shots, unit: '個', up: true, say: ['多い', '少ない'] },
+    { label: '次に撃てるまでの時間', v: cd, unit: '秒', up: false, say: ['短い', '長い'] },
+    { label: '鈴が跳ね返る回数', v: BELLS[q.bell].bounces, unit: '回', up: true, say: ['多い', '少ない'] },
+    { label: '被弾に耐える回数', v: q.armor || 0, unit: '回', up: true, say: ['多い', '少ない'] },
+  ].map(r => ({ ...r, s: `${r.v}` }));
 }
 function tapTank(q) { // one you own: get on. one you don't: look at it, the big button buys it
   cardPop = { id: q.id, t: sceneT }; shop.sel = q.id;
-  if (saved.tanks.includes(q.id)) { saved.tank = q.id; save(saved); say(`${q.name}に のった`); } else shop.msg = '';
+  if (saved.tanks.includes(q.id)) { saved.tank = q.id; save(saved); say(`${q.name}に乗り換えました`); } else shop.msg = '';
 }
 function buyTank() {
   const q = tankOf(shop.sel);
   if (saved.tanks.includes(q.id)) return;
-  if (saved.fish < q.price) { sfx('nope'); say(`にぼしが あと ${q.price - saved.fish}こ たりない`); return; }
+  if (saved.fish < q.price) { sfx('nope'); say(`煮干しがあと${q.price - saved.fish}匹足りません`); return; }
   saved.fish -= q.price; saved.tanks.push(q.id); saved.tank = q.id; save(saved);
-  cardPop = { id: q.id, t: sceneT }; hudPop = 1; sfx('buy'); say(`${q.name}を かった！`);
+  cardPop = { id: q.id, t: sceneT }; hudPop = 1; sfx('buy'); say(`${q.name}を買って乗り換えました`);
 }
 function swapTank(d) { // on the stage card: the next tank you own
   const own = TANKS.filter(t => saved.tanks.includes(t.id)), i = own.findIndex(t => t.id === saved.tank);
@@ -973,10 +986,10 @@ function sceneButtons() {
   if (scene === 'title') {
     const y = titleTop() + 360;
     return [
-      { x: cx, y, w: 400, h: 96, label: saved.best > 1 ? `つづきから　${saved.best}` : 'あそぶ', act: () => startGame(saved.best - 1), main: true },
+      { x: cx, y, w: 400, h: 96, label: saved.best > 1 ? `続きから　${saved.best}` : '始める', act: () => startGame(saved.best - 1), main: true },
       { x: cx - 105, y: y + 116, w: 196, h: 84, label: 'ステージ', act: () => openSelect('title'), small: true },
-      { x: cx + 105, y: y + 116, w: 196, h: 84, label: 'せんしゃ', act: () => openShop('title'), small: true },
-      { x: cx, y: y + 220, w: 400, h: 80, label: 'あそびかた', act: () => { howPage = 0; howFrom = 'title'; goScene('howto'); }, small: true },
+      { x: cx + 105, y: y + 116, w: 196, h: 84, label: '戦車', act: () => openShop('title'), small: true },
+      { x: cx, y: y + 220, w: 400, h: 80, label: '遊び方', act: () => { howPage = 0; howFrom = 'title'; goScene('howto'); }, small: true },
     ];
   }
   if (scene === 'intro') { // change tanks here; a tap anywhere else starts
@@ -988,48 +1001,48 @@ function sceneButtons() {
     if (sceneT < 0.45) return [];
     const y = clearBox().top + 408;
     return [
-      { x: cx, y, w: 400, h: 92, label: 'つぎの ステージ', act: nextStage, main: true, delay: 0.45 },
-      { x: cx, y: y + 106, w: 400, h: 80, label: `せんしゃ（にぼし ${saved.fish}）`, act: () => openShop('clear'), small: true, delay: 0.45 },
+      { x: cx, y, w: 400, h: 92, label: '次のステージ', act: nextStage, main: true, delay: 0.45 },
+      { x: cx, y: y + 106, w: 400, h: 80, label: `戦車（煮干し ${saved.fish}匹）`, act: () => openShop('clear'), small: true, delay: 0.45 },
     ];
   }
   if (scene === 'shop') {
     const q = tankOf(shop.sel), own = saved.tanks.includes(q.id), y = H - botPad - 70;
     const b = shopCards().map(c => ({ ...c, card: true, act: () => tapTank(c.q) }));
-    b.push({ x: cx - 176, y, w: 320, h: 84, label: shop.from === 'clear' ? 'つぎの ステージへ' : 'もどる', act: closeShop, small: true, main: shop.from === 'clear' && own });
-    b.push(own ? { x: cx + 176, y, w: 320, h: 84, label: 'のっている', act: () => {}, small: true, off: true }
-      : { x: cx + 176, y, w: 320, h: 84, label: `にぼし ${q.price}で かう`, act: buyTank, small: true, main: saved.fish >= q.price, off: saved.fish < q.price });
+    b.push({ x: cx - 176, y, w: 320, h: 84, label: shop.from === 'clear' ? '次のステージへ' : '戻る', act: closeShop, small: true, main: shop.from === 'clear' && own });
+    b.push(own ? { x: cx + 176, y, w: 320, h: 84, label: '使用中', act: () => {}, small: true, off: true }
+      : { x: cx + 176, y, w: 320, h: 84, label: `煮干し${q.price}匹で買う`, act: buyTank, small: true, main: saved.fish >= q.price, off: saved.fish < q.price });
     return b;
   }
   if (scene === 'select') {
     const b = stageCards().filter(c => c.i < saved.best).map(c => ({ ...c, card: true, act: () => startGame(c.i) }));
     const y = topPad + 944, last = areaOf(saved.best - 1), go = d => () => { pick.area = clamp(pick.area + d, 0, last); };
     [[-3, '«', -5], [-1, '‹', -1], [1, '›', 1], [3, '»', 5]].forEach(([k, label, d]) => b.push({ x: cx + k * 84, y, w: 150, h: 84, label, act: go(d), off: d < 0 ? pick.area === 0 : pick.area >= last }));
-    b.push({ x: cx, y: H - botPad - 70, w: 360, h: 84, label: 'もどる', act: () => goScene(pick.from), small: true });
+    b.push({ x: cx, y: H - botPad - 70, w: 360, h: 84, label: '戻る', act: () => goScene(pick.from), small: true });
     return b;
   }
   if (scene === 'howto') {
     const y = H * 0.5 + 352; // a clear gap under the plaque
-    const b = [{ x: cx, y: y + 108, w: 280, h: 80, label: howFrom === 'pause' ? 'もどる' : 'タイトルへ', act: () => goScene(howFrom) }];
-    if (howPage > 0) b.push({ x: cx - 160, y, w: 260, h: 80, label: '‹ まえ', act: () => { howPage--; } });
-    if (howPage < 2) b.push({ x: cx + 160, y, w: 260, h: 80, label: 'つぎ ›', act: () => { howPage++; }, main: true });
+    const b = [{ x: cx, y: y + 108, w: 280, h: 80, label: howFrom === 'pause' ? '戻る' : 'タイトルへ', act: () => goScene(howFrom) }];
+    if (howPage > 0) b.push({ x: cx - 160, y, w: 260, h: 80, label: '‹ 前へ', act: () => { howPage--; } });
+    if (howPage < 2) b.push({ x: cx + 160, y, w: 260, h: 80, label: '次へ ›', act: () => { howPage++; }, main: true });
     return b;
   }
   if (scene === 'pause') {
     const y = H * 0.42;
     return [
-      { x: cx, y: y - 50, w: 400, h: 88, label: 'つづける', act: () => goScene('play'), main: true },
-      { x: cx, y: y + 50, w: 400, h: 80, label: 'このステージを やりなおす', act: () => { run.lives = Math.max(1, run.lives); freshStage(); startStage(); }, small: true },
+      { x: cx, y: y - 50, w: 400, h: 88, label: '続ける', act: () => goScene('play'), main: true },
+      { x: cx, y: y + 50, w: 400, h: 80, label: 'ステージをやり直す', act: () => { run.lives = Math.max(1, run.lives); freshStage(); startStage(); }, small: true },
       { x: cx, y: y + 142, w: 400, h: 80, label: 'タイトルへ', act: () => { loadStage(run.stage); goScene('title'); }, small: true },
-      { x: cx - 168, y: y + 236, w: 160, h: 80, label: muted ? 'おと なし' : 'おと あり', act: () => { setMuted(!muted); saved.mute = muted; save(saved); }, small: true },
-      { x: cx, y: y + 236, w: 160, h: 80, label: saved.calm ? 'ゆれ なし' : 'ゆれ あり', act: () => { saved.calm = !saved.calm; save(saved); }, small: true },
-      { x: cx + 168, y: y + 236, w: 160, h: 80, label: 'あそびかた', act: () => { howPage = 0; howFrom = 'pause'; goScene('howto'); }, small: true },
+      { x: cx - 168, y: y + 236, w: 160, h: 80, label: muted ? '音 オフ' : '音 オン', act: () => { setMuted(!muted); saved.mute = muted; save(saved); }, small: true },
+      { x: cx, y: y + 236, w: 160, h: 80, label: saved.calm ? '揺れ オフ' : '揺れ オン', act: () => { saved.calm = !saved.calm; save(saved); }, small: true },
+      { x: cx + 168, y: y + 236, w: 160, h: 80, label: '遊び方', act: () => { howPage = 0; howFrom = 'pause'; goScene('howto'); }, small: true },
     ];
   }
   if (scene === 'over') {
     const y = H * 0.45 - 10;
     return [
-      { x: cx, y: y, w: 400, h: 92, label: 'このステージから', act: retryStage, main: true, delay: 0.15 },
-      { x: cx, y: y + 108, w: 400, h: 80, label: 'せんしゃを かえる', act: () => openShop('over'), small: true, delay: 0.15 },
+      { x: cx, y: y, w: 400, h: 92, label: 'このステージから再開', act: retryStage, main: true, delay: 0.15 },
+      { x: cx, y: y + 108, w: 400, h: 80, label: '戦車を替える', act: () => openShop('over'), small: true, delay: 0.15 },
       { x: cx - 105, y: y + 208, w: 196, h: 80, label: 'ステージ', act: () => openSelect('over'), small: true, delay: 0.15 },
       { x: cx + 105, y: y + 208, w: 196, h: 80, label: 'タイトルへ', act: () => goScene('title'), small: true, delay: 0.15 },
     ];
@@ -1496,10 +1509,10 @@ function drawHints() {
   const a = 0.55 + 0.35 * Math.sin(s.t * 4);
   ctx.globalAlpha = a;
   if (run.stage === 0) {
-    if (!s.hintMoved && s.t > 0.3) textStroke('どこでも おして ずらす → はしる', W / 2, SY(8.6), 28, '#fffdf2', INK, 7);
-    if (!s.hintFired && s.t > 0.3) textStroke('ポンと タップ → そこへ すずを うつ', W / 2, SY(10.4), 28, '#fffdf2', INK, 7);
+    if (!s.hintMoved && s.t > 0.3) textStroke('画面を押してずらす → 走る', W / 2, SY(8.6), 28, '#fffdf2', INK, 7);
+    if (!s.hintFired && s.t > 0.3) textStroke('タップ → その場所へ鈴を撃つ', W / 2, SY(9.5), 28, '#fffdf2', INK, 7);
   }
-  if (!s.hintStream && s.t > 0.3 && s.t < 6) textStroke('小川は わたれない。すずは とびこえる', W / 2, SY(10.4), 28, '#fffdf2', INK, 7);
+  if (!s.hintStream && !s.player.swim && s.t > 0.3 && s.t < 6) textStroke('小川は渡れない。鈴は飛び越える', W / 2, SY(9.5), 28, '#fffdf2', INK, 7);
   ctx.globalAlpha = 1;
 }
 function dim() { ctx.fillStyle = 'rgba(20,40,10,0.45)'; ctx.fillRect(0, 0, W, H); }
@@ -1538,14 +1551,13 @@ function drawTitle() {
   ctx.save(); ctx.translate(W / 2, cy); ctx.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k); ctx.translate(-W / 2, -cy);
   const tim = art('ui_title');
   if (tim) ctx.drawImage(tim, W / 2 - 330, cy - 128, 660, 660 * tim.height / tim.width); else drawPlaque(W / 2, cy, 600, 250);
-  textStroke('すず がっせん', W / 2, cy - 52, 52, '#fffdf2', LEAF, 12);
-  textStroke('ニャンク', W / 2, cy + 34, 112, PLAYER_COL, LEAF, 16);
+  textStroke('ニャンク', W / 2, cy + 4, 128, PLAYER_COL, LEAF, 16);
   drawTank(W / 2 - 232, cy + 96, -0.2, -0.6, PLAYER_COL, 70, { player: true, coat: 'player', tank: saved.tank, t: sceneT });
   drawTank(W / 2 + 232, cy + 96, 0.25, Math.PI + 0.5, KINDS.c.color, 70, { coat: 'calico', t: sceneT, id: 3 });
   ctx.restore();
   drawButtons();
-  text(art('ui_title') ? 'おとは 試作中' : '仮の絵と音で 試作中', W / 2, H - botPad - 40, 23, 'rgba(255,248,230,0.75)', 'center', 700);
-  if (saved.refund > 0) text(`かいぞうの パーツは にぼし ${saved.refund}こに もどりました`, W / 2, H - botPad - 84, 25, CREAM, 'center', 800);
+  text(art('ui_title') ? '音は試作中です' : '絵と音は試作中です', W / 2, H - botPad - 40, 23, 'rgba(255,248,230,0.75)', 'center', 700);
+  if (saved.refund > 0) text(`改造パーツの代金、煮干し${saved.refund}匹を返しました`, W / 2, H - botPad - 84, 25, CREAM, 'center', 800);
 }
 function drawHowto() {
   dim();
@@ -1553,8 +1565,8 @@ function drawHowto() {
   drawPlaque(W / 2, cy, 640, 680);
   const top = cy - 300;
   if (howPage === 0) {
-    textStroke('あそびかた（1/3）', W / 2, top, 40, '#fffdf2', INK, 8);
-    text('あいての ニャンクを ぜんぶ まいらせたら クリア', W / 2, top + 70, 26, INK);
+    textStroke('遊び方（1/3）', W / 2, top, 40, '#fffdf2', INK, 8);
+    text('相手の戦車をすべて倒すとクリア', W / 2, top + 70, 26, INK);
     CONTROLS.forEach((c, i) => {
       const y = top + 200 + i * 160;
       ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 280, y - 50, 560, 104, 18); ctx.fill();
@@ -1562,13 +1574,13 @@ function drawHowto() {
       text(`${c[1]} → ${c[2]}`, W / 2 - 260, y + 20, 30, INK, 'left', 900);
     });
     drawFishIcon(W / 2 - 250, top + 528, 14);
-    text('にぼしを ためて せんしゃを かおう', W / 2 - 226, top + 530, 24, INK, 'left', 900);
+    text('煮干しをためると、戦車を買える', W / 2 - 226, top + 530, 24, INK, 'left', 900);
   } else if (howPage === 1) {
-    textStroke('のはらの きまり（2/3）', W / 2, top, 40, '#fffdf2', INK, 8);
+    textStroke('地形と鈴（2/3）', W / 2, top, 40, '#fffdf2', INK, 8);
     const rows = [
-      [1, '岩', 'とおれない。すずは はね返る'],
-      [2, '草むら', 'とおれない。すず 3回で かれる'],
-      [3, '小川', 'すずは こえる。タンクは わたれない'],
+      [1, '岩', '通れない。鈴は跳ね返る'],
+      [2, '草むら', '通れない。鈴を3回当てると刈れる'],
+      [3, '小川', '渡れない。鈴は飛び越える'],
     ];
     rows.forEach(([type, name, note], i) => {
       const y = top + 84 + i * 98;
@@ -1582,12 +1594,12 @@ function drawHowto() {
       const y = top + 354 + i * 46, bl = BELLS[type];
       ctx.fillStyle = '#f1f6e4'; rrect(W / 2 - 290, y - 22, 580, 44, 14); ctx.fill();
       drawBellAt(W / 2 - 240, y, 13, type, Math.PI);
-      text(bl.name.replace(' すず', '').replace('の', ''), W / 2 - 190, y + 1, 23, INK, 'left', 900);
+      text(bl.name, W / 2 - 190, y + 1, 23, INK, 'left', 900);
       text(bl.note, W / 2 + 270, y + 1, 23, OLIVE, 'right', 800);
     });
-    text('すずは だれの でも あたる。じぶんのにも ちゅうい', W / 2, top + 586, 23, '#a0452a', 'center', 800);
+    text('自分の撃った鈴に当たっても、やられるので注意', W / 2, top + 586, 23, '#a0452a', 'center', 800);
   } else {
-    textStroke('あいての ねこ（3/3）', W / 2, top, 40, '#fffdf2', INK, 8);
+    textStroke('相手の猫（3/3）', W / 2, top, 40, '#fffdf2', INK, 8);
     Object.values(KINDS).forEach((k, i) => {
       const y = top + 66 + i * 61;
       drawTank(W / 2 - 236, y, 0, 0, k.color, 46 * (k.rad ? Math.min(1.1, k.rad / tune.tank_radius * 0.85) : 1), { coat: k.coat, sleep: k.mode === 'sleep', t: sceneT, id: i });
@@ -1626,20 +1638,27 @@ function drawPurse() {
   ctx.save(); ctx.translate(W - 126, topPad + 56); ctx.scale(pk, pk); text(`${saved.fish}`, 0, 0, 34, hudPop > 0.3 ? '#ffe27a' : CREAM, 'left', 900); ctx.restore();
 }
 function drawShop() {
-  textStroke('せんしゃ', W / 2, topPad + 56, 50, '#fffdf2', INK, 10);
+  textStroke('戦車', W / 2, topPad + 54, 50, '#fffdf2', INK, 10);
   drawPurse();
-  // the one you are looking at
-  const q = tankOf(shop.sel), y = topPad + 218, L = W / 2 - 100;
-  drawPlaque(W / 2, y, 678, 252);
-  drawTank(W / 2 - 220, y + 4, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.4, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.6, PLAYER_COL, 150, { player: true, coat: 'player', tank: q.id, rat: 0.6, t: sceneT });
-  text(q.name, L, y - 82, 33, INK, 'left', 900);
-  textLines(q.note, L, y - 40, 24, OLIVE, 'left', 390, 800);
-  const sp = q.speed ?? tune.player_speed, dots = Math.round(clamp((sp - 0.5) / 0.32, 1, 5));
-  text('はやさ', L, y + 38, 24, INK, 'left', 800);
-  for (let i = 0; i < 5; i++) { ctx.fillStyle = i < dots ? PLAYER_COL : '#dcd6bd'; rrect(L + 92 + i * 30, y + 27, 24, 20, 6); ctx.fill(); }
-  text('すず', L, y + 78, 24, INK, 'left', 800);
-  const shots = q.shots ?? tune.player_shots;
-  for (let i = 0; i < shots; i++) drawBellAt(L + 104 + i * 32, y + 78, 11, q.bell, Math.PI);
+  // the one you are looking at, beside the one you ride now
+  const q = tankOf(shop.sel), cmp = saved.tank !== q.id, top = topPad + 98, h = 500, L = W / 2 - 300, R = W / 2 + 294;
+  drawPlaque(W / 2, top + h / 2, 690, h);
+  drawTank(L + 62, top + 92, -Math.PI / 2 + Math.sin(sceneT * 0.8) * 0.3, -Math.PI / 2 + Math.sin(sceneT * 1.3) * 0.5, PLAYER_COL, 116, { player: true, coat: 'player', tank: q.id, rat: 0.6, t: sceneT });
+  text(q.name, L + 144, top + 66, 40, INK, 'left', 900);
+  textLines(q.note, L + 144, top + 112, 26, '#a0452a', 'left', 462, 900);
+  const now = specs(saved.tank), y0 = top + 172, xOld = R - 278, xNew = R - 232;
+  if (cmp) { text(`今の${tankOf(saved.tank).name}`, xOld + 12, y0, 23, OLIVE, 'right', 800); text('→', xOld + 29, y0, 23, OLIVE, 'center', 900); text(q.name, xNew, y0, 23, OLIVE, 'left', 800); }
+  specs(q.id).forEach((r, i) => {
+    const y = y0 + 40 + i * 42, d = Math.abs(r.v - now[i].v) < 1e-6 ? 0 : (r.v > now[i].v) === r.up ? 1 : -1;
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(111,138,69,0.13)'; rrect(L - 8, y - 21, R - L + 16, 42, 10); ctx.fill(); }
+    text(r.label, L + 2, y + 1, 26, INK, 'left', 800);
+    if (cmp) { text(now[i].s, xOld + 12, y + 1, 26, OLIVE, 'right', 800); text('→', xOld + 29, y + 1, 23, OLIVE, 'center', 900); }
+    const x = cmp ? xNew : R - 150; text(r.s, x, y + 1, 30, INK, 'left', 900);
+    text(r.unit, x + ctx.measureText(r.s).width + 4, y + 2, 23, INK, 'left', 800);
+    if (!cmp) return;
+    if (!d) { text('同じ', R, y + 1, 24, '#8c8467', 'right', 800); return; }
+    text(`${d > 0 ? '▲' : '▼'}${r.say[d > 0 ? 0 : 1]}`, R, y + 1, 25, d > 0 ? '#2f7a2a' : '#b5372a', 'right', 900);
+  });
   for (const c of shopCards()) {
     const t = c.q, own = saved.tanks.includes(t.id), on = saved.tank === t.id, sel = shop.sel === t.id, x = c.x - c.w / 2, cy = c.y - c.h / 2;
     const ck = easeBack((sceneT - 0.05 - TANKS.indexOf(t) * 0.025) / 0.28), pop = cardPop.id === t.id ? 1 + 0.05 * Math.sin(clamp((sceneT - cardPop.t) / 0.25, 0, 1) * Math.PI) : 1;
@@ -1648,23 +1667,23 @@ function drawShop() {
     ctx.fillStyle = LEAF; rrect(x, cy + 5, c.w, c.h, 20); ctx.fill();
     ctx.fillStyle = on ? '#ffeccc' : CREAM; rrect(x, cy, c.w, c.h, 20); ctx.fill();
     if (sel) { ctx.strokeStyle = PLAYER_COL; ctx.lineWidth = 5; rrect(x + 2, cy + 2, c.w - 4, c.h - 4, 18); ctx.stroke(); }
-    drawTank(x + 68, c.y, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 100, { player: true, coat: 'player', tank: t.id });
-    text(t.price ? t.name : 'ふつう', x + 130, c.y - 28, 28, INK, 'left', 900);
-    const can = saved.fish >= t.price, tw = own ? 130 : 150;
-    ctx.fillStyle = on ? PLAYER_COL : own ? LEAF_LIGHT : can ? '#c9651a' : '#8f8a72'; rrect(x + 130, c.y + 6, tw, 46, 23); ctx.fill();
-    if (own) text(on ? 'のってる' : 'のる', x + 130 + tw / 2, c.y + 30, 24, '#fffdf2', 'center', 900);
-    else { drawFishIcon(x + 162, c.y + 29, 12); text(`${t.price}`, x + 184, c.y + 31, 27, '#fffdf2', 'left', 900); }
+    drawTank(c.x, cy + 62, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 92, { player: true, coat: 'player', tank: t.id });
+    text(t.name, c.x, cy + 126, 29, INK, 'center', 900);
+    const can = saved.fish >= t.price, tw = 136;
+    ctx.fillStyle = on ? PLAYER_COL : own ? LEAF_LIGHT : can ? '#c9651a' : '#77725c'; rrect(c.x - tw / 2, cy + 147, tw, 40, 20); ctx.fill();
+    if (own) text(on ? '使用中' : '乗り換える', c.x, cy + 168, 24, '#fffdf2', 'center', 900);
+    else { ctx.font = `900 27px ${FONT}`; const w = ctx.measureText(`${t.price}`).width, x0 = c.x - (w + 36) / 2; drawFishIcon(x0 + 13, cy + 167, 11); text(`${t.price}`, x0 + 36, cy + 169, 27, '#fffdf2', 'left', 900); }
     ctx.restore();
   }
-  const my = shopCards().slice(-1)[0].y + 106;
+  const my = shopCards().slice(-1)[0].y + 134;
   if (shop.msg && sceneT - shop.msgT < 2.4) textStroke(shop.msg, W / 2, my, 28, '#fffdf2', INK, 7);
-  else text('めんに あわせて えらぼう。クリアすると にぼしが もらえる', W / 2, my, 23, 'rgba(255,248,230,0.9)', 'center', 800);
+  else text('ステージをクリアすると、煮干しがもらえる', W / 2, my, 24, 'rgba(255,248,230,0.95)', 'center', 800);
 }
 function drawSelect() {
   const a = AREAS[pick.area];
   textStroke(a.name, W / 2, topPad + 62, 46, '#fffdf2', INK, 10);
   text(`エリア ${pick.area + 1}／${AREAS.length}　ステージ ${a.from + 1}〜${areaEnd(pick.area)}`, W / 2, topPad + 120, 25, CREAM, 'center', 800);
-  text('ノーミスと はやわざで にぼしが ふえる', W / 2, topPad + 160, 23, 'rgba(255,248,230,0.85)', 'center', 700);
+  text('被弾なし・目標タイム達成で、煮干しが増える', W / 2, topPad + 160, 23, 'rgba(255,248,230,0.85)', 'center', 700);
   for (const c of stageCards()) {
     const open = c.i < saved.best, m = saved.marks[c.i] || 0, x = c.x - c.w / 2, y = c.y - c.h / 2, now = c.i === saved.best - 1 && !(m & 1);
     ctx.globalAlpha = open ? 1 : 0.45;
@@ -1675,11 +1694,11 @@ function drawSelect() {
     if (open) {
       const es = [...STAGES[c.i].join('').replace(/[^a-i]/g, '')], gap = Math.min(34, 212 / Math.max(1, es.length - 1));
       es.forEach((ch, i) => drawTank(x + 104 + i * gap, c.y - 26, Math.PI / 2, Math.PI / 2, KINDS[ch].color, 36, { coat: KINDS[ch].coat, sleep: ch === 'a', icon: true }));
-      [['ノーミス', 2], ['はやわざ', 4]].forEach(([label, bit], i) => {
+      [['被弾なし', 2], ['タイム達成', 4]].forEach(([label, bit], i) => {
         const px = x + 24 + i * 146; ctx.fillStyle = m & bit ? LEAF_LIGHT : '#e6dfc6'; rrect(px, c.y + 12, 138, 38, 19); ctx.fill();
         text(label, px + 69, c.y + 32, 23, m & bit ? '#fffdf2' : '#8c8467', 'center', 800);
       });
-    } else text('まだ いけない', x + 200, c.y - 2, 25, OLIVE, 'center', 800);
+    } else text('未開放', x + 200, c.y - 2, 25, OLIVE, 'center', 800);
     ctx.globalAlpha = 1;
   }
 }
@@ -1692,7 +1711,7 @@ function drawIntro() {
   text(area.name, cx, top + 48, 26, LEAF_LIGHT, 'center', 900);
   textStroke(`ステージ ${run.stage + 1}`, cx, top + 102, 60, '#fffdf2', INK, 12);
   const left = enemies().filter(t => t.alive);
-  text(`ニャンク ${left.length}だい`, cx, top + 166, 28, INK);
+  text(`相手 ${left.length}台`, cx, top + 166, 28, INK);
   const gap = Math.min(66, 440 / Math.max(1, left.length));
   left.forEach((t, i) => drawTank(cx + (i - (left.length - 1) / 2) * gap, top + 222, Math.PI / 2, Math.PI / 2, t.col, 56 * (t.rad / tune.tank_radius), { coat: t.k.coat, sleep: t.k.mode === 'sleep', icon: true }));
   const note = NOTES[run.stage + 1];
@@ -1704,9 +1723,9 @@ function drawIntro() {
   drawTank(x0 + 40, top + 372, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 84, { player: true, coat: 'player', tank: q.id });
   text(q.name, x0 + 92, top + 374, 30, INK, 'left', 900);
   text(q.note, cx, top + 438, 23, OLIVE, 'center', 800);
-  text(`ライフ ×${run.lives}　はやわざ ${targetTime(run.stage)}びょう`, cx, top + 500, 25, OLIVE);
+  text(`ライフ ×${run.lives}　目標タイム ${targetTime(run.stage)}秒`, cx, top + 500, 25, OLIVE);
   ctx.globalAlpha = 0.6 + 0.4 * Math.sin(sceneT * 5);
-  text('タップで スタート', cx, top + 556, 28, '#b0561e', 'center', 900);
+  text('タップで開始', cx, top + 556, 28, '#b0561e', 'center', 900);
   ctx.globalAlpha = 1;
   drawButtons();
 }
@@ -1724,13 +1743,13 @@ function drawClear() {
   ctx.restore();
   if (sceneT <= 0.25) return;
   const n = Math.round(state.got * easeOut((sceneT - 0.3) / 0.5)); // にぼし count up
-  drawFishIcon(W / 2 - 96, top + 176, 20); text(`にぼし +${n}`, W / 2 - 62, top + 178, 38, INK, 'left', 900);
-  [['ノーミス', pay.nohit], [`はやわざ ${Math.ceil(pay.time)}／${targetTime(run.stage)}びょう`, pay.fast]].forEach(([label, v], i) => {
+  drawFishIcon(W / 2 - 96, top + 176, 20); text(`煮干し +${n}`, W / 2 - 62, top + 178, 38, INK, 'left', 900);
+  [['被弾なし', pay.nohit], [`タイム ${Math.ceil(pay.time)}秒（目標 ${targetTime(run.stage)}秒）`, pay.fast]].forEach(([label, v], i) => {
     const y = top + 236 + i * 50;
     ctx.fillStyle = v ? '#e4efcf' : '#efe9d6'; rrect(W / 2 - 210, y - 21, 420, 42, 21); ctx.fill();
     text(label, W / 2 - 188, y + 1, 24, v ? INK : '#8c8467', 'left', 800); text(v ? `+${v}` : 'なし', W / 2 + 188, y + 1, 24, v ? '#b0561e' : '#8c8467', 'right', 900);
   });
-  if (run.lifeUp && sceneT > 0.6) text(`${AREAS[areaOf(run.stage)].name} クリア！ ライフ +1`, W / 2, top + 334, 27, '#a0452a', 'center', 900);
+  if (run.lifeUp && sceneT > 0.6) text(`${AREAS[areaOf(run.stage)].name}をクリア！ ライフ +1`, W / 2, top + 334, 27, '#a0452a', 'center', 900);
 }
 function drawOver() {
   const cy = H * 0.45;
@@ -1739,22 +1758,22 @@ function drawOver() {
   ctx.globalAlpha = Math.min(1, pk); drawPlaque(W / 2, cy + 20, 520, 510); ctx.globalAlpha = 1;
   ctx.restore();
   textStroke('ゲームオーバー', W / 2, cy - 170, 56, '#fffdf2', INK, 12);
-  text(`ステージ ${run.stage + 1} まで きた`, W / 2, cy - 102, 28, INK);
+  text(`ステージ${run.stage + 1}まで進みました`, W / 2, cy - 102, 28, INK);
   drawButtons();
 }
 function drawResults() {
   const cy = H * 0.38;
   drawPlaque(W / 2, cy + 10, 560, 440);
-  textStroke('ぜんぶ クリア！', W / 2, cy - 120, 56, '#ffe27a', '#8a4a12', 12);
-  text(`まいらせた ニャンク ${run.kills}だい`, W / 2, cy - 30, 30, INK);
-  text(`やられた かず ${run.misses}`, W / 2, cy + 20, 28, OLIVE);
+  textStroke('全ステージクリア！', W / 2, cy - 120, 50, '#ffe27a', '#8a4a12', 12);
+  text(`倒した相手　${run.kills}台`, W / 2, cy - 30, 30, INK);
+  text(`やられた回数　${run.misses}回`, W / 2, cy + 20, 28, OLIVE);
   drawTank(W / 2, cy + 110, -Math.PI / 2, -Math.PI / 2, PLAYER_COL, 90, { player: true, coat: 'player', tank: saved.tank, t: sceneT });
   drawButtons();
 }
 function drawFigures() {
   dim();
-  textStroke('ニャンク と のはら', W / 2, topPad + 60, 40, '#fffdf2', INK, 8);
-  const all = [['じぶん', 'player'], ...Object.entries(KINDS).map(([key, k]) => [k.name, key])];
+  textStroke('戦車と地形', W / 2, topPad + 60, 40, '#fffdf2', INK, 8);
+  const all = [['自分', 'player'], ...Object.entries(KINDS).map(([key, k]) => [k.name, key])];
   all.forEach(([name, key], i) => {
     const x = W / 2 + ((i % 3) - 1) * 210, y = topPad + 170 + Math.floor(i / 3) * 170;
     const k = KINDS[key];
