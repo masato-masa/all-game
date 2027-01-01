@@ -32,7 +32,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=733f4f3"></script>
+<script src="config.js?v=f9f1a11"></script>
 <script>
 'use strict';
 // ニャンク: drive a cat tank across a meadow, ring bells off the rocks and cut through the grass until
@@ -249,7 +249,7 @@ function startAudio() {
       audio = { ac, out };
     } catch (_) { audio = null; }
   }
-  if (audio && audio.ac.state === 'suspended') audio.ac.resume();
+  if (audio && audio.ac.state !== 'running') audio.ac.resume(); // iPhone also says 'interrupted' (a call, back from another app)
 }
 function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
 addEventListener('tune', () => setMuted(muted));
