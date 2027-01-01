@@ -32,7 +32,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <a id="shelf" href="https://masato-masa.github.io/all-game/" aria-label="ゲーム棚へ戻る" title="ゲーム棚へ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#3f5a26" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 L9 12 l5.5 5.5"/></svg></a>
-<script src="config.js?v=f9f1a11"></script>
+<script src="config.js?v=6dea1cf"></script>
 <script>
 'use strict';
 // ニャンク: drive a cat tank across a meadow, ring bells off the rocks and cut through the grass until
@@ -942,18 +942,19 @@ function shopCards() { // four across, two rows, under the big card
   const top = topPad + 714, w = 164, h = 200, gap = 10;
   return TANKS.map((q, i) => ({ q, x: W / 2 + (i % 4 - 1.5) * (w + gap), y: top + Math.floor(i / 4) * (h + 14), w, h }));
 }
-// What a tank can do, in words and numbers you can compare. up = more is better; [better, worse] says it in a word.
+// What a tank can do: speeds as a grade (GRADES in config.js), counts as numbers. say = [better, worse] in a word.
 function specs(id) {
-  const q = tankOf(id);
-  const sp = q.speed ?? tune.player_speed, bs = bellSpeed(q.bell), cd = q.fire_cd ?? tune.player_fire_cd;
+  const q = tankOf(id), fast = ['速い', '遅い'], many = ['多い', '少ない'];
+  const grade = (kind, v) => { const g = GRADES[kind], i = g.filter(([, from]) => v >= from).length - 1; return { v: i, s: g[i][0], unit: '', say: fast }; }; // compared by grade, so ▲▼ always matches the words
+  const count = (v, unit) => ({ v, s: `${v}`, unit, say: many });
   return [
-    { label: '移動の速さ', v: sp, unit: 'マス/秒', up: true, say: ['速い', '遅い'] },
-    { label: '鈴が飛ぶ速さ', v: bs, unit: 'マス/秒', up: true, say: ['速い', '遅い'] },
-    { label: '同時に撃てる鈴の数', v: q.shots ?? tune.player_shots, unit: '個', up: true, say: ['多い', '少ない'] },
-    { label: '次に撃てるまでの時間', v: cd, unit: '秒', up: false, say: ['短い', '長い'] },
-    { label: '鈴が跳ね返る回数', v: BELLS[q.bell].bounces, unit: '回', up: true, say: ['多い', '少ない'] },
-    { label: '被弾に耐える回数', v: q.armor || 0, unit: '回', up: true, say: ['多い', '少ない'] },
-  ].map(r => ({ ...r, s: `${r.v}` }));
+    { label: '移動の速さ', ...grade('move', q.speed ?? tune.player_speed) },
+    { label: '鈴が飛ぶ速さ', ...grade('bell', bellSpeed(q.bell)) },
+    { label: '連射の速さ', ...grade('rate', 1 / (q.fire_cd ?? tune.player_fire_cd)) },
+    { label: '同時に撃てる鈴の数', ...count(q.shots ?? tune.player_shots, '個') },
+    { label: '鈴が跳ね返る回数', ...count(BELLS[q.bell].bounces, '回') },
+    { label: '被弾に耐える回数', ...count(q.armor || 0, '回') },
+  ];
 }
 function tapTank(q) { // one you own: get on. one you don't: look at it, the big button buys it
   cardPop = { id: q.id, t: sceneT }; shop.sel = q.id;
@@ -1649,7 +1650,7 @@ function drawShop() {
   const now = specs(saved.tank), y0 = top + 172, xOld = R - 278, xNew = R - 232;
   if (cmp) { text(`今の${tankOf(saved.tank).name}`, xOld + 12, y0, 23, OLIVE, 'right', 800); text('→', xOld + 29, y0, 23, OLIVE, 'center', 900); text(q.name, xNew, y0, 23, OLIVE, 'left', 800); }
   specs(q.id).forEach((r, i) => {
-    const y = y0 + 40 + i * 42, d = Math.abs(r.v - now[i].v) < 1e-6 ? 0 : (r.v > now[i].v) === r.up ? 1 : -1;
+    const y = y0 + 40 + i * 42, d = Math.sign(r.v - now[i].v);
     if (i % 2 === 0) { ctx.fillStyle = 'rgba(111,138,69,0.13)'; rrect(L - 8, y - 21, R - L + 16, 42, 10); ctx.fill(); }
     text(r.label, L + 2, y + 1, 26, INK, 'left', 800);
     if (cmp) { text(now[i].s, xOld + 12, y + 1, 26, OLIVE, 'right', 800); text('→', xOld + 29, y + 1, 23, OLIVE, 'center', 900); }

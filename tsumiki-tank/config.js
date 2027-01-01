@@ -382,6 +382,13 @@ window.TANKS = [
   { id: 'triple', name: '三連型', price: 700,  bell: 'gold', shots: 6, fire_cd: 0.75, fan: 3, spread: 0.24, speed: 1.1, note: '1回のタップで、鈴を扇形に3つ撃つ。' },
   { id: 'star',   name: '流星型', price: 1500, bell: 'fire_gold', shots: 2, fire_cd: 0.3, speed: 1.3, note: '8台で最も速い鈴を撃つ。' },
 ];
+// How the shop words a speed (user, 2027-01-01: 「移動とか弾の速さは高とかの段階表示にして」): a value takes the last grade whose
+// "from" it reaches. Steps sit between the eight tanks' real values, so tanks in one grade differ by 0.1 at most.
+window.GRADES = {
+  move: [['低', 0], ['やや低', 1], ['中', 1.25], ['高', 1.8]], // cells per second
+  bell: [['中', 0], ['高', 4.5]],                                  // cells per second
+  rate: [['低', 0], ['中', 2], ['高', 4]],                       // taps that fire, per second
+};
 // What the old garage parts cost: a save that still owns them gets this back once (2027-01-01).
 window.OLD_PARTS = { gun: { rapid: 6, fast: 10, fire: 14 }, body: { fast: 6, armor: 12 } };
 // にぼし: a beaten cat drops one (picked up by driving over it, kept when the stage is cleared); a clear pays base + 1 more every step stages.
