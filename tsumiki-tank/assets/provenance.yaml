@@ -374,3 +374,100 @@
   tool: "the ChatGPT-made fx_fur_3.png, recoloured by tools/art/make_shorn.py"
   date: 2027-01-01
   ships: true
+
+# 2027-01-01: 音。tools/audio/build.py が切って高さと大きさをそろえた
+- path: assets/sfx/shot.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム survival-island の src/assets/sfx/collect.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/rocket.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム survival-island の src/assets/sfx/collect.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/bounce.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム riale-cardbatlle の src/assets/sfx/ready-3.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/pop.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム nyandoku の src/assets/sfx/cross.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/rustle.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム survival-island の src/assets/sfx/plant.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/cut.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム survival-island の src/assets/sfx/plant.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/boom.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム nyandoku の src/assets/sfx/cat.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/hurt.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム riale-cardbatlle の src/assets/sfx/hitUnit-1.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/clang.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム riale-cardbatlle の src/assets/sfx/hitBlocker-2.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/dash.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム riale-cardbatlle の src/assets/sfx/spellCast-4.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/wake.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム survival-island の src/assets/sfx/harvest.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/ui.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム nyandoku の src/assets/sfx/cross.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/coin.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム riale-cardbatlle の src/assets/sfx/tap-1.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/buy.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム survival-island の src/assets/sfx/craft.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/nope.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム nyandoku の src/assets/sfx/conflict.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/start.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム riale-cardbatlle の src/assets/sfx/horn-2.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/clear.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム nyandoku の src/assets/sfx/win.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/sfx/lose.wav
+  origin: ai
+  tool: "ElevenLabs sound effects（持ち主のゲーム riale-cardbatlle の src/assets/sfx/lose-4.wav から）"
+  date: 2027-01-01
+  ships: true
+- path: assets/bgm/toy-desk.mp3
+  origin: ai
+  tool: "Suno Pro「19 Toy Desk Adventure」0:50（id 51fac8cf-40a5-4c56-973c-aa4c4c2e4813）、88拍の輪に加工"
+  date: 2027-01-01
+  ships: true

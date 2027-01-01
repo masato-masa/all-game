@@ -5,6 +5,7 @@
 window.CONFIG = {
   seed: 1, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address)
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
+  bgm_volume: { value: 0.32, min: 0, max: 1, step: 0.02 },          // the tune under the sounds
 
   // ---- the player's cat tank ----
   player_speed: { value: 1.3, min: 0.8, max: 4, step: 0.1 },        // cells per second
