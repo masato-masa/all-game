@@ -46,15 +46,15 @@ window.CONFIG = {
 // call = brings in a 子猫 every so often (max at once); beat the caller and the ones it called go home too
 // coat = how it is painted. speed in cells per second, cd seconds between shots.
 // The bells. silver: normal speed, no bounce. gold: normal speed, bounces once.
-// burning silver: fast, no bounce. burning gold: fast, bounces once. kind is the word the shop uses (金の鈴): never
+// burning silver: fast, no bounce. burning gold: fast, bounces once. On screen, never
 // say how many times a bell bounces (user, 2027-01-01: 「球が跳ね返る回数は書かないで」). (user, 2026-12-15:
 // 「同じ見た目の弾は同じ効果にしたい」) Speeds come from bell_speed / bell_fast_speed.
 window.BELLS = {
-  silver:      { name: '銀の鈴',      fast: false, bounces: 0, kind: '銀', note: '普通の速さ・跳ね返らない' },
-  gold:        { name: '金の鈴',      fast: false, bounces: 1, kind: '金', note: '普通の速さ・跳ね返る' },
-  fire_silver: { name: '燃える銀の鈴', fast: true,  bounces: 0, kind: '銀', note: '速い・跳ね返らない' },
-  fire_gold:   { name: '燃える金の鈴', fast: true,  bounces: 1, kind: '金', note: '速い・跳ね返る' },
-  pink:        { name: '桃の鈴',     fast: false, bounces: 2, kind: '桃', note: '普通の速さ・よく跳ね返る' }, // 2027-01-01, only the 跳弾型
+  silver:      { name: '銀の鈴',      fast: false, bounces: 0, note: '普通の速さ・跳ね返らない' },
+  gold:        { name: '金の鈴',      fast: false, bounces: 1, note: '普通の速さ・跳ね返る' },
+  fire_silver: { name: '燃える銀の鈴', fast: true,  bounces: 0, note: '速い・跳ね返らない' },
+  fire_gold:   { name: '燃える金の鈴', fast: true,  bounces: 1, note: '速い・跳ね返る' },
+  pink:        { name: '桃の鈴',     fast: false, bounces: 2, note: '普通の速さ・よく跳ね返る' }, // 2027-01-01, only the マリ
 };
 
 window.KINDS = {
@@ -374,13 +374,13 @@ window.STAGES = [
 // A field left out takes the CONFIG value. fan = bells per tap, spread = radians between them, armor = plates
 // that take a hit for it and fall off (shown by the look, never as a number or hearts), swim = crosses streams.
 window.TANKS = [
-  { id: 'std',    name: '標準型', price: 0,    bell: 'gold', note: '癖がなく、扱いやすい。' },
-  { id: 'racer',  name: '快速型', price: 40,   bell: 'silver', shots: 3, speed: 2.1, turn: 12, note: '一番足が速く、小回りも利く。' },
-  { id: 'boat',   name: '水陸型', price: 180,  bell: 'gold', shots: 3, speed: 1.15, swim: 1.7, note: '小川を渡れる。水の上では速くなる。' },
-  { id: 'heavy',  name: '重装型', price: 300,  bell: 'gold', shots: 4, speed: 0.85, turn: 5, armor: 1, note: '装甲付き。一度だけ、鈴に当たっても倒れない。' },
-  { id: 'spring', name: '跳弾型', price: 450,  bell: 'pink', shots: 3, speed: 1.2, note: '鈴が岩でよく跳ね返り、岩陰も狙える。' },
-  { id: 'triple', name: '三連型', price: 700,  bell: 'gold', shots: 6, fire_cd: 0.75, fan: 3, spread: 0.24, speed: 1.1, note: '1回のタップで、鈴を扇形に3つ撃つ。' },
-  { id: 'star',   name: '流星型', price: 1500, bell: 'fire_gold', shots: 2, fire_cd: 0.3, speed: 1.3, note: '一番速い鈴を撃つ。' },
+  { id: 'std',    name: 'トラジ', price: 0,    bell: 'gold', note: '癖がなく、扱いやすい。' },
+  { id: 'racer',  name: 'ハヤテ', price: 40,   bell: 'silver', shots: 3, speed: 2.1, turn: 12, note: '一番足が速く、小回りも利く。' },
+  { id: 'boat',   name: 'ミナモ', price: 180,  bell: 'gold', shots: 3, speed: 1.15, swim: 1.7, note: '小川を渡れる。水の上では速くなる。' },
+  { id: 'heavy',  name: 'テツ', price: 300,  bell: 'gold', shots: 4, speed: 0.85, turn: 5, armor: 1, note: '装甲付き。一度だけ、鈴に当たっても倒れない。' },
+  { id: 'spring', name: 'マリ', price: 450,  bell: 'pink', shots: 3, speed: 1.2, note: '鈴が岩でよく跳ね返り、岩陰も狙える。' },
+  { id: 'triple', name: 'ミツバ', price: 700,  bell: 'gold', shots: 6, fire_cd: 0.75, fan: 3, spread: 0.24, speed: 1.1, note: '1回のタップで、鈴を扇形に3つ撃つ。' },
+  { id: 'star',   name: 'リュウセイ', price: 1500, bell: 'fire_gold', shots: 2, fire_cd: 0.3, speed: 1.3, note: '燃える鈴を撃つ。飛ぶ速さは一番。' },
 ];
 // How the shop words a speed (user, 2027-01-01: 「移動とか弾の速さは高とかの段階表示にして」): a value takes the last grade whose
 // "from" it reaches. Steps sit between the tanks' real values, so tanks in one grade differ by 0.1 at most.
@@ -389,7 +389,7 @@ window.GRADES = {
   bell: [['中', 0], ['高', 4.5]],                                  // cells per second
   rate: [['低', 0], ['中', 2], ['高', 4]],                       // taps that fire, per second
 };
-// Tanks no longer sold: the owner gets the price back once and rides 標準型 again (user, 2027-01-01: 「草刈りは要らない」).
+// Tanks no longer sold: the owner gets the price back once and rides トラジ again (user, 2027-01-01: 「草刈りは要らない」).
 window.GONE_TANKS = { mower: { name: '草刈型', price: 100 } };
 // What the old garage parts cost: a save that still owns them gets this back once (2027-01-01).
 window.OLD_PARTS = { gun: { rapid: 6, fast: 10, fire: 14 }, body: { fast: 6, armor: 12 } };
